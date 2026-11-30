@@ -9,3 +9,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# 执行 agent 的 PR 描述草稿（不提交）
+pr_body.md
