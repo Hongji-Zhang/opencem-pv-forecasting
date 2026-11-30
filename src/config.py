@@ -20,3 +20,10 @@ PROCESSED_DIR = ROOT / "data/processed"
 RESULTS_DIR = ROOT / "results"
 
 TIMEZONE = "Asia/Shanghai"  # 数据库时间戳是 UTC，画图/特征一律转成当地时间
+
+# 站点位置（来自发布包 code/context/generate_solar_calendar_context.py），用于计算太阳高度角
+SITE_LATITUDE = 22.693001
+SITE_LONGITUDE = 114.211386
+
+# 运行模式断点：此刻（当地时间）之前并网，之后离网。见 PROGRESS.md「限发量化」
+GRID_OFF_TIME = "2026-05-12 18:23:26"
