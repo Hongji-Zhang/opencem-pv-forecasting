@@ -43,6 +43,8 @@
 - 时间戳 `read_ts` 是 **UTC Unix 秒**，必须转换成 `Asia/Shanghai`（使用 `config.TIMEZONE`）。
 - 采样不均匀：中位数约 12.6 秒一条，需要重采样成固定间隔。
 - 断档很多。2025-12 到 2026-07 的数据基本完整，2025-07 到 2025-11 断档严重。
+- 已有 1 分钟重采样数据：`data/processed/pv_inv1_1min.parquet`（由 `src/resample.py` 生成，NaN 不填补）。
+- **光伏限发**：电池充满后，`pv1power` 会被压低到接近负载 `outsumw`，所以它不等于阳光可提供的功率。分析光伏时要同时关注 `battsoc` 和负载。
 - `context` 表有 `recorded` / `start` / `end` 三个时间。做特征时只能用 `recorded <= 预测时刻` 的行。
 
 ## 5. 方法上的硬规则（审查时重点检查）
