@@ -24,6 +24,7 @@ def evaluate(predictions: pd.DataFrame) -> pd.DataFrame:
             "day_offgrid": day & group["regime"].eq("offgrid"),
             "day_curtailed": day & group["curtailment"].eq("curtailed"),
             "day_free": day & group["curtailment"].eq("free"),
+            "day_curtail_unknown": day & group["curtailment"].isna(),
         }
         for subset, mask in subsets.items():
             selected = group.loc[mask, ["actual", "prediction"]]
