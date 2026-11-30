@@ -27,7 +27,7 @@
 - 设备：MacBook Air M2（无风扇，长时间训练会降频），硬盘剩余空间有限。
 - Python 虚拟环境在 `.venv/`。运行脚本用 `.venv/bin/python src/xxx.py`。
 - 新增依赖时：先 `.venv/bin/pip install <包>`，再把**固定版本**写进 `requirements.txt`。
-- PyTorch 用 `mps` 设备，模型保持小规模，单次训练控制在十几分钟以内。
+- PyTorch **用 CPU**：torch 2.15 的 `mps` 在本机 macOS 14.4 上运行 GRU 会直接崩溃（`MPSNDArray arrayViewWithShape` 报错）。小模型在 CPU 上训练足够快（GRU 隐藏层 32、窗口 36 步，一个 epoch 不到 1 秒），也更容易复现。模型要保持小规模，单次训练控制在十几分钟以内。
 - 现阶段**只做纯时序**，不做图像或多模态。
 
 ## 4. 数据（务必遵守）
