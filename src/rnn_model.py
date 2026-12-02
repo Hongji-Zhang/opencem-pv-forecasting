@@ -43,6 +43,8 @@ Windows = tuple[np.ndarray, np.ndarray, np.ndarray, pd.DatetimeIndex, pd.DataFra
 
 HORIZONS = baseline.HORIZONS
 MAIN_HORIZON = baseline.MAIN_HORIZON
+SEEDS = (0, 1, 2, 3, 4)
+SEED_SUBSETS = ("day", "day_curtailed", "day_free")
 OUT_DIR = config.RESULTS_DIR / "rnn"
 MODEL_COLUMNS = ("persistence", "ridge", "lightgbm", "rnn")
 SCORE_GROUPS = ["split", "horizon", "subset"]
@@ -271,9 +273,14 @@ def make_rnn_predictions(fit: RNNFit, windows: Windows, features: pd.DataFrame) 
     return prediction
 
 
+def shared_prediction_mask(predictions: pd.DataFrame) -> pd.Series:
+    """找出四种方法都能给出预测的目标时刻。"""
+    return predictions[list(MODEL_COLUMNS)].notna().all(axis=1)
+
+
 def score_common_samples(predictions: pd.DataFrame) -> pd.DataFrame:
     """四种方法使用同一批可评分的目标，技能分数也使用这批持续性预测。"""
-    shared = predictions[list(MODEL_COLUMNS)].notna().all(axis=1)
+    shared = shared_prediction_mask(predictions)
     common = predictions[linear_model.EVALUATION_COLUMNS + ["horizon"]].copy()
     metrics = []
     for model in MODEL_COLUMNS:
@@ -294,32 +301,49 @@ def score_common_samples(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 def score_seeds(
-    main_test: pd.DataFrame, main_features: pd.DataFrame, windows: Windows,
-    fits: dict[int, RNNFit], seed_zero_score: pd.Series,
+    test: pd.DataFrame, features: pd.DataFrame, windows: Windows,
+    fits: dict[int, RNNFit], test_scores: pd.DataFrame,
 ) -> pd.DataFrame:
-    """三个种子用四方比较 h=3 白天的同一批目标评分。"""
-    shared = main_test[list(MODEL_COLUMNS) + ["actual"]].notna().all(axis=1)
-    common = main_test.loc[
-        shared & main_test["is_day"], linear_model.EVALUATION_COLUMNS + ["horizon"]
+    """五个种子都用该提前量四方比较中的同一批测试集白天样本。"""
+    shared = shared_prediction_mask(test) & test["actual"].notna()
+    common = test.loc[
+        shared & test["is_day"], linear_model.EVALUATION_COLUMNS + ["horizon"]
     ].copy()
-    errors = {0: seed_zero_score["mae_w"]}
-    for seed in (1, 2):
-        common["prediction"] = make_rnn_predictions(fits[seed], windows, main_features.loc[common.index])
+    common_features = features.loc[common.index]
+    persistence = test_scores.loc[test_scores["model"].eq("persistence")].set_index("subset")
+    rows = []
+    for seed, fit in fits.items():
+        # 种子 0 直接用四方比较里的预测，其他种子也在这批样本上评分。
+        if seed == 0:
+            common["prediction"] = test.loc[common.index, "rnn"]
+        else:
+            common["prediction"] = make_rnn_predictions(fit, windows, common_features)
         if common["prediction"].isna().any():
             raise ValueError(f"种子 {seed} 没有覆盖四方比较用的样本。")
         scores = evaluate.evaluate(common)
-        errors[seed] = scores.loc[scores["subset"].eq("day"), "mae_w"].iloc[0]
+        scores = scores.loc[scores["subset"].isin(SEED_SUBSETS)].copy()
+        reference = scores["subset"].map(persistence["mae_w"])
+        scores["mae_skill"] = 1 - scores["mae_w"] / reference.where(reference.ne(0))
+        scores["seed"] = seed
+        scores["best_epoch"] = fit.best_epoch
+        rows.append(scores)
 
-    variation = pd.DataFrame([
-        {
-            "seed": seed, "mae_w": errors[seed], "n_samples": len(common),
-            "best_epoch": fit.best_epoch,
-        }
-        for seed, fit in fits.items()
-    ])
-    variation["mean_mae_w"] = variation["mae_w"].mean()
-    variation["std_mae_w"] = variation["mae_w"].std(ddof=1)
-    return variation
+    columns = ["horizon", "seed", "subset", "mae_w", "rmse_w", "mae_skill", "n_samples", "best_epoch"]
+    return pd.concat(rows, ignore_index=True)[columns]
+
+
+def summarize_seeds(variation: pd.DataFrame, test_scores: pd.DataFrame) -> pd.DataFrame:
+    """按提前量和子集汇总五个种子，并与同样本的 LightGBM 比较。"""
+    groups = ["horizon", "subset"]
+    # pandas 的 std 默认用 ddof=1，计算样本标准差。
+    summary = variation.groupby(groups, sort=False)["mae_w"].agg(
+        gru_mean_mae_w="mean", gru_std_mae_w="std", gru_min_mae_w="min", gru_max_mae_w="max",
+    ).reset_index()
+    lightgbm = test_scores.loc[test_scores["model"].eq("lightgbm"), groups + ["mae_w"]]
+    lightgbm = lightgbm.rename(columns={"mae_w": "lightgbm_mae_w"})
+    summary = summary.merge(lightgbm, on=groups, how="left", validate="one_to_one")
+    summary["delta_mae_w"] = summary["gru_mean_mae_w"] - summary["lightgbm_mae_w"]
+    return summary
 
 
 def plot_learning_curve(fit: RNNFit, path: Path) -> None:
@@ -372,7 +396,7 @@ def plot_test_days(predictions: pd.DataFrame, path: Path) -> None:
     print("测试集代表日：" + "，".join(f"{date:%Y-%m-%d}" for _, date, _ in days))
 
 
-def plot_skill_vs_horizon(day_scores: pd.DataFrame, path: Path) -> None:
+def plot_skill_vs_horizon(day_scores: pd.DataFrame, variation: pd.DataFrame, path: Path) -> None:
     """展示测试集白天三个学习模型在各提前量上的 MAE 技能分数。"""
     minutes = int(dataset.INTERVAL / pd.Timedelta(minutes=1))
     fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
@@ -380,11 +404,17 @@ def plot_skill_vs_horizon(day_scores: pd.DataFrame, path: Path) -> None:
     for model, label, color, marker in (
         ("ridge", "Ridge", "#d55e00", "s"),
         ("lightgbm", "LightGBM", "#00846a", "o"),
-        ("rnn", "RNN", "#943db8", "^"),
     ):
         scores = day_scores.loc[day_scores["model"].eq(model)].sort_values("horizon")
         ax.plot(scores["horizon"] * minutes, scores["mae_skill"],
                 color=color, marker=marker, label=label)
+    seed_day = variation.loc[variation["subset"].eq("day")]
+    skill = seed_day.groupby("horizon")["mae_skill"]
+    mean_skill = skill.mean()
+    ax.errorbar(
+        mean_skill.index * minutes, mean_skill, yerr=skill.std(ddof=1),
+        color="#943db8", marker="^", capsize=4, label=f"GRU ({len(SEEDS)} seeds, mean ± 1 SD)",
+    )
     ax.set_title("Test daytime MAE skill on matched samples")
     ax.set_xlabel("Forecast horizon (min)")
     ax.set_ylabel("MAE skill vs. persistence")
@@ -406,25 +436,17 @@ def main() -> None:
 
     features_by_horizon = {h: make_features(data, h) for h in HORIZONS}
     windows_by_horizon = {h: build_windows(data, h, params.length) for h in HORIZONS}
-    rnn_fits = {}
-    for horizon in HORIZONS:
-        fit = fit_rnn(windows_by_horizon[horizon], params, seed=0)
-        rnn_fits[horizon] = fit
-        print(
-            f"最终 RNN h={horizon}：最佳第 {fit.best_epoch}/{len(fit.history)} 轮，"
-            f"耗时 {fit.seconds:.1f} 秒",
-            flush=True,
-        )
-    main_windows = windows_by_horizon[MAIN_HORIZON]
-    seed_fits = {0: rnn_fits[MAIN_HORIZON]}
-    for seed in (1, 2):
-        fit = fit_rnn(main_windows, params, seed=seed)
-        seed_fits[seed] = fit
-        print(
-            f"h=3 种子 {seed}：最佳第 {fit.best_epoch}/{len(fit.history)} 轮，"
-            f"耗时 {fit.seconds:.1f} 秒",
-            flush=True,
-        )
+    seed_fits = {}
+    for horizon, windows in windows_by_horizon.items():
+        seed_fits[horizon] = {}
+        for seed in SEEDS:
+            fit = fit_rnn(windows, params, seed=seed)
+            seed_fits[horizon][seed] = fit
+            print(
+                f"最终 RNN h={horizon} 种子 {seed}：最佳第 {fit.best_epoch}/{len(fit.history)} 轮，"
+                f"耗时 {fit.seconds:.1f} 秒",
+                flush=True,
+            )
 
     lightgbm_models = {}
     ridge_models = {}
@@ -440,7 +462,7 @@ def main() -> None:
     matched_predictions = []
     training_predictions = []
     for horizon, features in features_by_horizon.items():
-        fit = rnn_fits[horizon]
+        fit = seed_fits[horizon][0]
         windows = windows_by_horizon[horizon]
         held_out = features.loc[features["split"].isin(["validation", "test"])]
         predictions = lightgbm_model.make_comparison_predictions(
@@ -463,32 +485,35 @@ def main() -> None:
         train_metrics,
         comparison.loc[comparison["model"].eq("rnn"), train_metrics.columns],
     ], ignore_index=True)
-    day_scores = comparison.loc[comparison["split"].eq("test") & comparison["subset"].eq("day")]
-    seed_zero_score = day_scores.loc[
-        day_scores["model"].eq("rnn") & day_scores["horizon"].eq(MAIN_HORIZON)
-    ].iloc[0]
-    main_test = predictions.loc[
-        predictions["split"].eq("test") & predictions["horizon"].eq(MAIN_HORIZON)
-    ]
-    variation = score_seeds(
-        main_test, features_by_horizon[MAIN_HORIZON], main_windows, seed_fits, seed_zero_score,
-    )
+    test_predictions = predictions.loc[predictions["split"].eq("test")]
+    test_scores = comparison.loc[comparison["split"].eq("test")]
+    day_scores = test_scores.loc[test_scores["subset"].eq("day")]
+    variation = pd.concat([
+        score_seeds(
+            test_predictions.loc[test_predictions["horizon"].eq(horizon)],
+            features_by_horizon[horizon], windows_by_horizon[horizon], seed_fits[horizon],
+            test_scores.loc[test_scores["horizon"].eq(horizon)],
+        )
+        for horizon in HORIZONS
+    ], ignore_index=True)
+    summary = summarize_seeds(variation, test_scores)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, table in (
         ("metrics", metrics), ("validation_search", search),
-        ("seed_variation", variation), ("comparison", comparison),
+        ("seed_variation", variation), ("seed_summary", summary), ("comparison", comparison),
     ):
         table.to_csv(OUT_DIR / f"{name}.csv", index=False, float_format="%.6f")
-    plot_learning_curve(rnn_fits[MAIN_HORIZON], OUT_DIR / "learning_curve_h3.png")
+    main_test = test_predictions.loc[test_predictions["horizon"].eq(MAIN_HORIZON)]
+    plot_learning_curve(seed_fits[MAIN_HORIZON][0], OUT_DIR / "learning_curve_h3.png")
     plot_test_days(main_test, OUT_DIR / "test_days_h3.png")
-    plot_skill_vs_horizon(day_scores, OUT_DIR / "skill_vs_horizon.png")
+    plot_skill_vs_horizon(day_scores, variation, OUT_DIR / "skill_vs_horizon.png")
 
     print("测试集白天，同样本 MAE / RMSE（W）和技能分数：")
     columns = ["model", "horizon", "mae_w", "rmse_w", "n_samples", "mae_skill", "rmse_skill"]
     print(day_scores[columns].to_string(index=False, float_format="{:.3f}".format))
-    print("h=3 种子差异（W）：")
-    print(variation.to_string(index=False, float_format="{:.3f}".format))
+    print("五个种子的 MAE 汇总和与 LightGBM 的差值（W）：")
+    print(summary.to_string(index=False, float_format="{:.3f}".format))
     print(f"已保存指标和图表到 {OUT_DIR}")
 
 

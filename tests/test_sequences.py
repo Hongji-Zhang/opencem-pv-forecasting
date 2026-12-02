@@ -144,3 +144,16 @@ def test_cpu_training_gives_identical_predictions_with_the_same_seed() -> None:
     second_prediction = predict_day(second, seq[test], known[test])
     assert np.ptp(first_prediction) > 0
     np.testing.assert_array_equal(first_prediction, second_prediction)
+
+
+def test_cpu_training_changes_predictions_with_different_seeds() -> None:
+    windows = make_training_windows()
+    seq, known, _, _, groups = windows
+    test = groups["split"].eq("test").to_numpy()
+    params = RNNConfig("GRU", LENGTH, "offgrid")
+    first = fit_rnn(windows, params, seed=0, max_epochs=3)
+    second = fit_rnn(windows, params, seed=1, max_epochs=3)
+
+    first_prediction = predict_day(first, seq[test], known[test])
+    second_prediction = predict_day(second, seq[test], known[test])
+    assert not np.array_equal(first_prediction, second_prediction)
