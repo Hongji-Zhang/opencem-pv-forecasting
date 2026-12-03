@@ -46,6 +46,8 @@ MAIN_HORIZON = baseline.MAIN_HORIZON
 SEEDS = (0, 1, 2, 3, 4)
 SEED_SUBSETS = ("day", "day_curtailed", "day_free")
 OUT_DIR = config.RESULTS_DIR / "rnn"
+# 验证集和测试集上各模型的逐样本预测，供后续脚本（例如晴空持续性）单独计分，不提交。
+HELDOUT_PREDICTIONS_PATH = config.PROCESSED_DIR / "heldout_predictions.parquet"
 MODEL_COLUMNS = ("persistence", "ridge", "lightgbm", "rnn")
 SCORE_GROUPS = ["split", "horizon", "subset"]
 
@@ -425,6 +427,42 @@ def plot_skill_vs_horizon(day_scores: pd.DataFrame, variation: pd.DataFrame, pat
     plt.close(fig)
 
 
+def save_heldout_predictions(
+    predictions: pd.DataFrame,
+    seed_fits: dict[int, dict[int, RNNFit]],
+    windows_by_horizon: dict[int, Windows],
+    features_by_horizon: dict[int, pd.DataFrame],
+) -> pd.DataFrame:
+    """把验证集和测试集上所有模型的逐样本预测存成一张长表。
+
+    以后要换一种基线（例如晴空持续性）重新计分时，直接读这个文件，
+    不必再训练一遍模型，也避免在同一进程里同时加载 LightGBM 和 PyTorch。
+    rnn_seed0 就是四方比较里的 rnn 列；其他种子在同一批行上重新预测。
+    """
+    parts = []
+    for horizon, part in predictions.groupby("horizon", sort=True):
+        part = part.copy()
+        held_out = features_by_horizon[horizon].loc[part.index]
+        part["rnn_seed0"] = part["rnn"]
+        for seed, fit in seed_fits[horizon].items():
+            if seed == 0:
+                continue
+            part[f"rnn_seed{seed}"] = make_rnn_predictions(fit, windows_by_horizon[horizon], held_out)
+        parts.append(part.drop(columns="rnn"))
+    table = pd.concat(parts)
+    table.index.name = "target_time"
+    table = table.reset_index()
+    columns = (
+        ["target_time", "horizon", "split", "actual", "is_day", "regime", "curtailment",
+         "persistence", "ridge", "lightgbm"]
+        + [f"rnn_seed{seed}" for seed in SEEDS]
+    )
+    table = table[columns]
+    HELDOUT_PREDICTIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(HELDOUT_PREDICTIONS_PATH, engine="pyarrow")
+    return table
+
+
 def main() -> None:
     """完成选参和训练后，统一生成测试预测、指标和图表。"""
     plt.switch_backend("Agg")
@@ -508,6 +546,10 @@ def main() -> None:
     plot_learning_curve(seed_fits[MAIN_HORIZON][0], OUT_DIR / "learning_curve_h3.png")
     plot_test_days(main_test, OUT_DIR / "test_days_h3.png")
     plot_skill_vs_horizon(day_scores, variation, OUT_DIR / "skill_vs_horizon.png")
+    saved = save_heldout_predictions(
+        predictions, seed_fits, windows_by_horizon, features_by_horizon,
+    )
+    print(f"已保存 {len(saved):,} 行逐样本预测到 {HELDOUT_PREDICTIONS_PATH}")
 
     print("测试集白天，同样本 MAE / RMSE（W）和技能分数：")
     columns = ["model", "horizon", "mae_w", "rmse_w", "n_samples", "mae_skill", "rmse_skill"]
