@@ -28,6 +28,8 @@ Test set: 2026-06-21 to 2026-07-13 (23 days), **daytime only** (solar elevation 
 
    Past power alone cannot see an approaching cloud. This sets a clear ceiling for pure time-series methods and is the motivation for adding sky images or weather data.
 
+5. **The gains survive a stronger baseline.** Clear-sky ("smart") persistence scales y(t) by the ratio of clear-sky irradiance (pvlib Ineichen) at the target and issue times. On this system it is *not* stronger than plain persistence (daytime test MAE at 15 min: 138.3 vs 137.1 W). It helps at dawn and dusk, but it hurts when the battery is full, because curtailed output follows the load, not the sun. Measured against it, model skill is unchanged or slightly higher (LightGBM at 15 min: 0.161 → 0.168; GRU: 0.128 → 0.136). So the gain is not just "the model learned that the sun rises". In the weather-driven (not curtailed) subset, LightGBM's skill drops slightly, from 6.9% to 6.1%. Details are in `results/clearsky/`.
+
 ## Data
 
 - **OpenCEM v1.0.0** ([Zenodo, DOI 10.5281/zenodo.21436223](https://zenodo.org/records/21436223)). Only the SQLite database is used (4.4 GB uncompressed); the sky images are not used.
@@ -85,6 +87,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python src/lightgbm_model.py      # LightGBM (~20 s)
 .venv/bin/python src/rnn_model.py           # GRU/LSTM search + 5 seeds (~10 min on an M2 CPU)
 .venv/bin/python src/summarize_results.py   # final table and figure
+.venv/bin/python src/smart_persistence.py    # clear-sky persistence baseline (reads saved predictions)
 .venv/bin/python -m pytest tests -q         # alignment / leakage / reproducibility tests
 ```
 
