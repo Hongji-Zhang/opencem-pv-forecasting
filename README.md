@@ -29,7 +29,7 @@ Test set: 2026-06-21 to 2026-07-13 (23 days), **daytime only** (solar elevation 
    Past power alone cannot see an approaching cloud. This sets a clear ceiling for pure time-series methods and is the motivation for adding sky images or weather data.
 
 5. **The gains survive a stronger baseline.** Clear-sky ("smart") persistence scales y(t) by the ratio of clear-sky irradiance (pvlib Ineichen) at the target and issue times. On this system it is *not* stronger than plain persistence (daytime test MAE at 15 min: 138.3 vs 137.1 W). It helps at dawn and dusk, but it hurts when the battery is full, because curtailed output follows the load, not the sun. Measured against it, model skill is unchanged or slightly higher (LightGBM at 15 min: 0.161 → 0.168; GRU: 0.128 → 0.136). So the gain is not just "the model learned that the sun rises". In the weather-driven (not curtailed) subset, LightGBM's skill drops slightly, from 6.9% to 6.1%. Details are in `results/clearsky/`.
-6. **Clear-sky-index features do not help at short horizons.** In a fixed-hyper-parameter A/B test on LightGBM, adding 17 clear-sky features (clear-sky index lags, their mean and std, smart persistence) made the pre-registered check (validation, daytime, 15 min) slightly *worse*: 177.0 → 181.3 W, better on only 5 of 20 days. At 60 minutes they help (test, not curtailed: −3.6%). Within 15 minutes the sun barely moves, so current power already carries the cloud information. Details are in `results/clearsky_features/`.
+6. **Clear-sky-index features do not help at short horizons.** In a fixed-hyper-parameter A/B test on LightGBM, adding 17 clear-sky features (clear-sky index lags, their mean and std, smart persistence) made the pre-registered check (validation, daytime, 15 min) slightly *worse*: 177.0 → 181.3 W, better on only 5 of 20 days. At 60 minutes they help (test, not curtailed: −3.6%). Within 15 minutes the sun barely moves, so current power already carries the cloud information. We tested one explanation, that the mostly grid-connected training data teaches the model to distrust the clear-sky ratio, with a 2×2 experiment: features × training on all data vs off-grid only. It does not hold. Off-grid-only training leaves the degradation almost unchanged (+4.36 → +4.12 W). Details are in `results/clearsky_features/` and `results/clearsky_regime/`.
 
 ## Data
 
@@ -90,6 +90,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python src/summarize_results.py   # final table and figure
 .venv/bin/python src/smart_persistence.py    # clear-sky persistence baseline (reads saved predictions)
 .venv/bin/python src/lightgbm_clearsky.py    # A/B: LightGBM with vs without clear-sky features (~1 min)
+.venv/bin/python src/clearsky_regime_check.py # 2x2 check: clear-sky features x training regime (~1 min)
 .venv/bin/python -m pytest tests -q         # alignment / leakage / reproducibility tests
 ```
 
