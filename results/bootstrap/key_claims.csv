@@ -1,0 +1,22 @@
+claim,split,horizon,subset,estimate,ci_low,ci_high,excludes_zero
+LightGBM skill vs persistence,test,3,day,0.160531584,0.116483971,0.202287958,True
+GRU skill vs persistence,test,3,day,0.127649383,0.081055265,0.167877472,True
+LightGBM skill vs persistence,test,12,day,0.371453881,0.307810973,0.429213256,True
+GRU skill vs persistence,test,12,day,0.397838921,0.303221754,0.486763914,True
+Ridge skill vs persistence,test,3,day,-0.090804266,-0.152573430,-0.042324994,True
+LightGBM skill vs persistence,test,3,day_curtailed,0.470292249,0.408048162,0.529791955,True
+LightGBM skill vs persistence,test,3,day_free,0.068966865,0.016446157,0.117546321,True
+GRU skill vs persistence,test,3,day_free,0.057735457,0.002600070,0.104455147,True
+LightGBM skill vs smart persistence,test,3,day,0.168098199,0.124083542,0.207588310,True
+GRU skill vs smart persistence,test,3,day,0.135512385,0.088457385,0.174987592,True
+LightGBM skill vs smart persistence,test,3,day_free,0.061091548,0.006422470,0.108033412,True
+LightGBM minus GRU MAE (W),test,3,day,-4.508140772,-7.783040712,-1.089649031,True
+LightGBM minus GRU MAE (W),test,6,day,-2.874737606,-11.203413703,4.791568417,False
+LightGBM minus GRU MAE (W),test,12,day,7.410305395,-6.127647265,19.904408486,False
+LightGBM minus Ridge MAE (W),test,3,day,-34.458076804,-41.182693916,-28.183909004,True
+Smart minus plain persistence MAE (W),test,3,day,1.246999220,-0.788612604,3.017774098,False
+"Clear-sky feature MAE change, all training (W)",validation,3,day,4.356401037,1.614717226,6.998742037,True
+"Clear-sky feature MAE change, off-grid training (W)",validation,3,day,4.116921758,0.711052326,7.467230844,True
+"Clear-sky feature MAE change, all training (W)",test,12,day_free,-11.972132091,-25.724518377,-0.182833055,True
+"Clear-sky feature MAE change, off-grid training (W)",test,12,day_free,-16.980546741,-31.163411225,-1.590460666,True
+Off-grid minus all-training clear-sky MAE change (W),validation,3,day,-0.239479278,-4.013109435,3.380497827,False
