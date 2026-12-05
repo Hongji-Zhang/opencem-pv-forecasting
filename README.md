@@ -1,6 +1,6 @@
 # Short-term PV Power Forecasting on the OpenCEM Dataset
 
-> **中文简介**：本项目用 OpenCEM 开放数据集（深圳一个带储能的小型光伏系统），比较持续性模型、线性回归、LightGBM 和 GRU 在 5–60 分钟光伏功率预测上的表现。主要结论：在 15 分钟提前量上，最好的模型比"照抄当前值"（持续性模型）误差低约 16%，但**提升主要来自于学会了电池充满后的限发行为**；由天气主导的时段只改进 6–7%，说明纯时序方法看不到即将到来的云。详细过程见 [`PROGRESS.md`](PROGRESS.md)（中文）。
+> **中文简介**：本项目用 OpenCEM 开放数据集（深圳一个带储能的小型光伏系统），比较持续性模型、线性回归、LightGBM 和 GRU 在 5–60 分钟光伏功率预测上的表现。主要结论：在 15 分钟提前量上，最好的模型（LightGBM）比"照抄当前值"（持续性模型）误差低 16%（95% 置信区间 12–20%），但**提升主要来自于学会了电池充满后的限发行为**（限发时段低 47%）；由天气主导的时段只改进约 7%（95% 置信区间 2–12%），说明纯时序方法看不到即将到来的云。所有关键数字都给出了按天 bootstrap 的 95% 置信区间。详细过程见 [`PROGRESS.md`](PROGRESS.md)（中文）。
 
 This project forecasts the **actual PV output** of a small off-grid PV + battery system 5–60 minutes ahead, using only its own past measurements. It compares four methods of increasing complexity under one fixed, leakage-checked evaluation protocol, and asks a simple question: *where does the improvement over a naive forecast actually come from?*
 
@@ -8,28 +8,42 @@ This project forecasts the **actual PV output** of a small off-grid PV + battery
 
 Test set: 2026-06-21 to 2026-07-13 (23 days), **daytime only** (solar elevation > 5°). All models are scored on exactly the same samples. MAE in W, with **skill = 1 − MAE / MAE<sub>persistence</sub>** (positive = better than persistence). GRU is reported as the mean ± std over 5 random seeds.
 
+Brackets give the **95% confidence interval of the skill**, from a paired day-level bootstrap (2,000 resamples of the 23 test days; see [Uncertainty](#uncertainty)).
+
 | Horizon | Persistence | Ridge | LightGBM | GRU (5 seeds) |
 |---|---|---|---|---|
-| 5 min | 75.6 | 85.1 (−0.13) | **72.7 (+0.04)** | 73.4 ± 0.9 (+0.03) |
-| **15 min** | 137.1 | 149.5 (−0.09) | **115.1 (+0.16)** | 119.6 ± 2.2 (+0.13) |
-| 30 min | 194.4 | 194.7 (−0.00) | **142.5 (+0.27)** | 145.3 ± 1.3 (+0.25) |
-| 60 min | 280.9 | 242.4 (+0.14) | 176.5 (+0.37) | **169.1 ± 4.1 (+0.40)** |
+| 5 min | 75.6 | 85.1 · −12.5% [−17.6, −8.7] | **72.7 · +3.9% [+0.9, +6.8]** | 73.4 ± 0.9 · +2.9% [+1.0, +4.7] |
+| **15 min** | 137.1 | 149.5 · −9.1% [−15.3, −4.2] | **115.1 · +16.1% [+11.6, +20.2]** | 119.6 ± 2.2 · +12.8% [+8.1, +16.8] |
+| 30 min | 194.4 | 194.7 · −0.2% [−7.2, +5.4] | 142.5 · +26.7% [+21.0, +31.5] | 145.3 ± 1.3 · +25.3% [+17.7, +31.9] |
+| 60 min | 280.9 | 242.4 · +13.7% [+6.0, +19.2] | 176.5 · +37.1% [+30.8, +42.9] | 169.1 ± 4.1 · +39.8% [+30.3, +48.7] |
 
 ![Skill score by curtailment state](results/summary/skill_by_regime.png)
 
 **What the numbers say**
 
-1. **Persistence is hard to beat at short horizons.** At 5 minutes no model is meaningfully better. The advantage of learned models grows with the horizon, to about 40% at 60 minutes.
+1. **Persistence is hard to beat at short horizons.** At 5 minutes the best models are only about 3–4% better. The advantage of learned models grows with the horizon, to about 40% at 60 minutes.
 2. **Model structure matters more than model size.** A linear model given the same features as LightGBM is *worse* than persistence at 15 minutes. It cannot express multiplicative or threshold behaviour ("low sun → low power", "battery full → output flattens"). Trees can, and that is where the big jump comes from.
-3. **LightGBM and GRU are close.** LightGBM is slightly but consistently better at 15–30 minutes: all 5 GRU seeds lose. GRU is better at 60 minutes: all 5 seeds win, by 7 W on average.
+3. **LightGBM and GRU are close.** At 15 minutes LightGBM is better by 4.5 W (95% CI 1.1–7.8 W). At 30 and 60 minutes the difference cannot be resolved: at 60 minutes GRU is ahead by 7.4 W on average, but the CI is −6.1 to +19.9 W. All 5 GRU seeds lose at 15 minutes and win at 60 minutes, but that only shows the ranking is stable across training runs, not across different test days.
 4. **Most of the gain comes from understanding the battery, not the weather.** Splitting the test set by battery state shows this (figure above):
-   - **Curtailed** (SOC ≥ 95%): PV output is throttled to match the load. Here LightGBM cuts the 15-min error by 47%.
-   - **Not curtailed**: output follows the weather. Here even the best models improve on persistence by only 6–7% at 15 minutes.
+   - **Curtailed** (SOC ≥ 95%): PV output is throttled to match the load. Here LightGBM cuts the 15-min error by 47% (95% CI 41–53%).
+   - **Not curtailed**: output follows the weather. Here even the best models improve on persistence by only about 7% at 15 minutes (LightGBM 6.9%, 95% CI 1.6–11.8%).
 
    Past power alone cannot see an approaching cloud. This sets a clear ceiling for pure time-series methods and is the motivation for adding sky images or weather data.
 
-5. **The gains survive a stronger baseline.** Clear-sky ("smart") persistence scales y(t) by the ratio of clear-sky irradiance (pvlib Ineichen) at the target and issue times. On this system it is *not* stronger than plain persistence (daytime test MAE at 15 min: 138.3 vs 137.1 W). It helps at dawn and dusk, but it hurts when the battery is full, because curtailed output follows the load, not the sun. Measured against it, model skill is unchanged or slightly higher (LightGBM at 15 min: 0.161 → 0.168; GRU: 0.128 → 0.136). So the gain is not just "the model learned that the sun rises". In the weather-driven (not curtailed) subset, LightGBM's skill drops slightly, from 6.9% to 6.1%. Details are in `results/clearsky/`.
-6. **Clear-sky-index features do not help at short horizons.** In a fixed-hyper-parameter A/B test on LightGBM, adding 17 clear-sky features (clear-sky index lags, their mean and std, smart persistence) made the pre-registered check (validation, daytime, 15 min) slightly *worse*: 177.0 → 181.3 W, better on only 5 of 20 days. At 60 minutes they help (test, not curtailed: −3.6%). Within 15 minutes the sun barely moves, so current power already carries the cloud information. We tested one explanation, that the mostly grid-connected training data teaches the model to distrust the clear-sky ratio, with a 2×2 experiment: features × training on all data vs off-grid only. It does not hold. Off-grid-only training leaves the degradation almost unchanged (+4.36 → +4.12 W). Details are in `results/clearsky_features/` and `results/clearsky_regime/`.
+5. **The gains survive a stronger baseline.** Clear-sky ("smart") persistence scales y(t) by the ratio of clear-sky irradiance (pvlib Ineichen) at the target and issue times. On this system it is *not* stronger than plain persistence (daytime test MAE at 15 min: 138.3 vs 137.1 W; difference CI −0.8 to +3.0 W; at 60 min it is significantly worse, +9.4 W, CI +1.6 to +17.2 W). It helps at dawn and dusk, but it hurts when the battery is full, because curtailed output follows the load, not the sun. Measured against it, model skill is unchanged or slightly higher (LightGBM at 15 min: 0.161 → 0.168, 95% CI 0.124–0.208; GRU: 0.128 → 0.136). So the gain is not just "the model learned that the sun rises". In the weather-driven (not curtailed) subset, LightGBM's skill drops slightly, from 6.9% to 6.1%. Details are in `results/clearsky/`.
+6. **Clear-sky-index features do not help at short horizons.** In a fixed-hyper-parameter A/B test on LightGBM, adding 17 clear-sky features (clear-sky index lags, their mean and std, smart persistence) made the pre-registered check (validation, daytime, 15 min) slightly *worse*: 177.0 → 181.3 W, better on only 5 of 20 days. At 60 minutes they help (test, not curtailed: −12.0 W, 95% CI −25.7 to −0.2 W). Within 15 minutes the sun barely moves, so current power already carries the cloud information. We tested one explanation, that the mostly grid-connected training data teaches the model to distrust the clear-sky ratio, with a 2×2 experiment: features × training on all data vs off-grid only. It does not hold. Off-grid-only training leaves the degradation almost unchanged (+4.36 → +4.12 W; the difference, −0.24 W, has a 95% CI of −4.0 to +3.4 W). Details are in `results/clearsky_features/` and `results/clearsky_regime/`.
+
+## Uncertainty
+
+The test set has only 23 days, so every headline number comes with a 95% confidence interval from a **paired, day-level bootstrap** (`src/bootstrap.py`):
+- whole days are resampled with replacement, 2,000 times (seed 0, percentile intervals, fixed in advance);
+- days are the unit because errors within a day are strongly correlated; resampling single 5-min samples would give falsely narrow intervals;
+- all models are scored on the same resampled days, so model differences are paired;
+- for GRU, each resample averages the MAE of the 5 seeds.
+
+![Skill with 95% CI](results/bootstrap/skill_ci_test.png)
+
+Full tables are in `results/bootstrap/`; `key_claims.csv` lists every number quoted above. Two caveats apply. With only 20–23 days, percentile intervals tend to be somewhat too narrow. They also describe only the variation over similar summer, off-grid days, not over other seasons or sites.
 
 ## Data
 
@@ -91,6 +105,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python src/smart_persistence.py    # clear-sky persistence baseline (reads saved predictions)
 .venv/bin/python src/lightgbm_clearsky.py    # A/B: LightGBM with vs without clear-sky features (~1 min)
 .venv/bin/python src/clearsky_regime_check.py # 2x2 check: clear-sky features x training regime (~1 min)
+.venv/bin/python src/bootstrap_claims.py     # day-level bootstrap 95% CIs (~2 min)
 .venv/bin/python -m pytest tests -q         # alignment / leakage / reproducibility tests
 ```
 
@@ -105,10 +120,11 @@ PROGRESS.md full project log in Chinese: decisions, findings, pitfalls
 
 ## Limitations and next steps
 
-- **One site and a short test period (23 days, summer, off-grid).** The off-grid training data covers only about 20 days. Seed repeats cover training randomness, but not sampling uncertainty over days. A day-level bootstrap is the next step for confidence intervals.
+- **One site and a short test period (23 days, summer, off-grid).** The off-grid training data covers only about 20 days. The bootstrap intervals cover sampling over similar days, not other seasons. A rolling-origin evaluation would need more off-grid data than this release contains.
+- Hyper-parameters were tuned at 15 minutes only and reused at the other horizons. Some research choices (for example trying L1 loss) were informed by earlier test results, so a new evaluation period would be needed for a fully clean claim.
 - The curtailment split uses SOC ≥ 95% at the target time as a proxy label. It is used for evaluation only, never as an input.
 - Next directions:
-  - an ensemble of LightGBM and GRU, since each wins in a different regime;
+  - an ensemble of LightGBM and GRU (their errors differ by horizon);
   - error analysis on ramp events;
   - multi-task forecasting (PV, battery, load);
   - adding the OpenCEM sky images to see the clouds that time series cannot.
