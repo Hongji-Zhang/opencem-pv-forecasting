@@ -1,10 +1,28 @@
 # Short-term PV Power Forecasting on the OpenCEM Dataset
 
 > **中文简介**：本项目用 OpenCEM 开放数据集（深圳一个带储能的小型光伏系统），比较持续性模型、线性回归、LightGBM 和 GRU 在 5–60 分钟光伏功率预测上的表现。主要结论：在 15 分钟提前量上，最好的模型（LightGBM）比"照抄当前值"（持续性模型）误差低 16%（95% 置信区间 12–20%），但**提升主要来自于学会了电池充满后的限发行为**（限发时段低 47%）；由天气主导的时段只改进约 7%（95% 置信区间 2–12%），说明纯时序方法看不到即将到来的云。所有关键数字都给出了按天 bootstrap 的 95% 置信区间。详细过程见 [`PROGRESS.md`](PROGRESS.md)（中文）。
+>
+> **第二阶段（限发感知预测，论文初稿见 [`paper/main.pdf`](paper/main.pdf)）**：
+> - 离网后，白天约 37% 的时间电池是满的，回顾性估计约 44% 的可发光伏被浪费；用"忠实模拟"验证，总量误差约 −15%。
+> - 结构化预测（可发功率 × 限发概率）的精度与 LightGBM 相差 0–4%。
+> - 截断增强训练把截断输入下的误差降低 49%，但在真实限发时仍会因"非随机缺失"系统性低估。
+> - 在灵活负载调度案例中，基于物理的晴空余量能吃掉事后最优 79% 的多余光伏。
+> - 在负载更大、限发更少（14%）的 2 号子系统上，15 分钟技能分数只有 7%。
 
 This project forecasts the **actual PV output** of a small off-grid PV + battery system 5–60 minutes ahead, using only its own past measurements. It compares four methods of increasing complexity under one fixed, leakage-checked evaluation protocol, and asks a simple question: *where does the improvement over a naive forecast actually come from?*
 
-## Key results
+## Phase 2: curtailment-aware forecasting (paper draft)
+
+The draft paper is [`paper/main.pdf`](paper/main.pdf) (5 pages, IEEE format). Its source and number-by-number provenance are in [`paper/README.md`](paper/README.md). Main findings:
+- **Curtailment is large.** After the site went off-grid, the battery was full during 37% of daylight minutes. A retrospective clear-sky estimate puts the wasted PV at about 44% of the available energy. A *faithful* censoring simulation shows this total is about 15% too low.
+- **Structured forecasting.** The forecast is decomposed into available power × curtailment probability (AUC 0.999). It stays within 0–4% of LightGBM's MAE and also exposes the hidden available power.
+- **Censoring-augmented training** halves the available-power error when the recent history is censored (328 W vs 637 W). During real curtailment, however, it still underestimates the available power about threefold. The censoring is *missing-not-at-random*: the battery fills on sunny days.
+- **Flexible-load case study.** A physics-based clear-sky headroom captures 79% of the oracle surplus. A reactive policy captures 54% and the learned structured policy 51%, but the structured policy draws far less from the battery.
+- **Contrast system.** Subsystem 2 has a larger load and is curtailed only 14% of the time. There, the 15-min skill falls to 7% and is zero when the battery is not full.
+
+Scripts: `src/offgrid_curtailment.py`, `src/curtailment_aware.py`, `src/surplus_scheduling.py`, `src/inverter2_check.py`, `paper/make_figures.py`. The plan, its pre-registered success criteria and every deviation from it are recorded in [`docs/paper_plan.md`](docs/paper_plan.md).
+
+## Key results (phase 1)
 
 Test set: 2026-06-21 to 2026-07-13 (23 days), **daytime only** (solar elevation > 5°). All models are scored on exactly the same samples. MAE in W, with **skill = 1 − MAE / MAE<sub>persistence</sub>** (positive = better than persistence). GRU is reported as the mean ± std over 5 random seeds.
 
@@ -106,6 +124,11 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python src/lightgbm_clearsky.py    # A/B: LightGBM with vs without clear-sky features (~1 min)
 .venv/bin/python src/clearsky_regime_check.py # 2x2 check: clear-sky features x training regime (~1 min)
 .venv/bin/python src/bootstrap_claims.py     # day-level bootstrap 95% CIs (~2 min)
+.venv/bin/python src/offgrid_curtailment.py  # phase 2: curtailment diagnosis + faithful censoring simulation
+.venv/bin/python src/curtailment_aware.py   # phase 2: structured + censoring-augmented forecasters (~1 min)
+.venv/bin/python src/surplus_scheduling.py  # phase 2: flexible-load case study
+.venv/bin/python src/inverter2_check.py     # phase 2: subsystem-2 contrast
+.venv/bin/python paper/make_figures.py      # paper figures; then: cd paper && tectonic main.tex
 .venv/bin/python -m pytest tests -q         # alignment / leakage / reproducibility tests
 ```
 
@@ -115,6 +138,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 src/        data processing, features, models, evaluation (one script per step)
 tests/      timestamp alignment, no-future-data, split and reproducibility tests
 results/    figures (PNG) and metrics (CSV) for each step; results/summary/ has the final ones
+paper/      draft paper (LaTeX, figures, number provenance)
+docs/       research survey and paper plan (pre-registered criteria, deviations)
 PROGRESS.md full project log in Chinese: decisions, findings, pitfalls
 ```
 
