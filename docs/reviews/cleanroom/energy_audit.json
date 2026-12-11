@@ -1,0 +1,173 @@
+{
+  "diagnosis": {
+    "grid": {
+      "valid_minutes": 105028,
+      "curtailed_minutes": 74886,
+      "curtailed_share_pct": 71.3009864036257
+    },
+    "off_grid": {
+      "valid_minutes": 44822,
+      "curtailed_minutes": 16515,
+      "curtailed_share_pct": 36.845745392887416,
+      "curtailed": {
+        "pv1power": 122.17948733474613,
+        "outw_a": 153.04123019477254,
+        "outsumw": 153.05891008174322
+      },
+      "uncurtailed": {
+        "pv1power": 626.32219356814,
+        "outw_a": 187.69106110384848,
+        "outsumw": 187.78474111232842
+      }
+    }
+  },
+  "apparent_elevation_sensitivity": {
+    "grid": {
+      "valid_minutes": 105276,
+      "curtailed_minutes": 75020,
+      "curtailed_share_pct": 71.26030624263839
+    },
+    "off_grid": {
+      "valid_minutes": 44916,
+      "curtailed_minutes": 16539,
+      "curtailed_share_pct": 36.82206786000534,
+      "curtailed": {
+        "pv1power": 122.02617651208249,
+        "outw_a": 153.02902734949728,
+        "outsumw": 153.0450934155627
+      },
+      "uncurtailed": {
+        "pv1power": 624.7970891919514,
+        "outw_a": 187.71654039069105,
+        "outsumw": 187.81608932116438
+      }
+    }
+  },
+  "retrospective_literal": {
+    "ghi_floor_for_ratio_Wm2": 0,
+    "fitted_a_W_per_Wm2": 2.9801548732117222,
+    "uncurtailed_training_minutes": 9066,
+    "day_count": 63,
+    "estimable_kd_days": 62,
+    "days_with_no_kd": [
+      "2026-05-12"
+    ],
+    "lost_kWh_day": 4.0065731586828,
+    "lost_share_pct": 43.40499608634585,
+    "upper_kWh_day": 7.854839756840235,
+    "upper_share_pct": 60.05716159417405,
+    "figure_1_day": "2026-06-23",
+    "figure_1_k_d": 0.46320208222779763,
+    "figure_1_lost_kWh": 5.971185440261413
+  },
+  "retrospective_inferred_floor": {
+    "ghi_floor_for_ratio_Wm2": 20,
+    "fitted_a_W_per_Wm2": 2.981752109063212,
+    "uncurtailed_training_minutes": 8971,
+    "day_count": 63,
+    "estimable_kd_days": 62,
+    "days_with_no_kd": [
+      "2026-05-12"
+    ],
+    "lost_kWh_day": 4.095696905160882,
+    "lost_share_pct": 43.541081162554946,
+    "upper_kWh_day": 7.85933489419955,
+    "upper_share_pct": 60.05979170889255,
+    "figure_1_day": "2026-06-23",
+    "figure_1_k_d": 0.4759931169375563,
+    "figure_1_lost_kWh": 6.163363525839102
+  },
+  "validation_literal": {
+    "off_grid_training_days_used_for_onset": 13,
+    "window_start": "11:18",
+    "window_end": "16:00",
+    "window_end_inclusive": false,
+    "ghi_floor_for_ratio_Wm2": 0,
+    "never_full_days": 22,
+    "complete_window_days": 20,
+    "dropped_dates_and_observed_window_min": {
+      "2026-06-09": 281,
+      "2026-06-16": 0
+    },
+    "cap_allday": {
+      "actual_total_kWh": 76.69474833333334,
+      "simulated_total_kWh": 11.210681154784504,
+      "total_energy_error_pct": -85.38272645988711,
+      "mean_absolute_daily_error_kWh": 3.2742033589274415
+    },
+    "cap_inside_window": {
+      "actual_total_kWh": 43.17213222222222,
+      "simulated_total_kWh": 20.382621018457375,
+      "total_energy_error_pct": -52.78755074328777,
+      "mean_absolute_daily_error_kWh": 1.224404671275033
+    },
+    "faithful": {
+      "actual_total_kWh": 43.17213222222222,
+      "simulated_total_kWh": 36.28446487405189,
+      "total_energy_error_pct": -15.95396612035993,
+      "mean_absolute_daily_error_kWh": 1.6350098177976862
+    }
+  },
+  "validation_inferred_floor": {
+    "off_grid_training_days_used_for_onset": 13,
+    "window_start": "11:18",
+    "window_end": "16:00",
+    "window_end_inclusive": false,
+    "ghi_floor_for_ratio_Wm2": 20,
+    "never_full_days": 22,
+    "complete_window_days": 20,
+    "dropped_dates_and_observed_window_min": {
+      "2026-06-09": 281,
+      "2026-06-16": 0
+    },
+    "cap_allday": {
+      "actual_total_kWh": 76.69474833333334,
+      "simulated_total_kWh": 11.578522345318738,
+      "total_energy_error_pct": -84.90310927810107,
+      "mean_absolute_daily_error_kWh": 3.2558112994007296
+    },
+    "cap_inside_window": {
+      "actual_total_kWh": 43.17213222222222,
+      "simulated_total_kWh": 20.6019652811704,
+      "total_energy_error_pct": -52.27948164541698,
+      "mean_absolute_daily_error_kWh": 1.2200723160340055
+    },
+    "faithful": {
+      "actual_total_kWh": 43.17213222222222,
+      "simulated_total_kWh": 36.640979464103246,
+      "total_energy_error_pct": -15.128168153708089,
+      "mean_absolute_daily_error_kWh": 1.6304617521253515
+    }
+  },
+  "validation_inclusive_end_sensitivity": {
+    "off_grid_training_days_used_for_onset": 13,
+    "window_start": "11:18",
+    "window_end": "16:00",
+    "window_end_inclusive": true,
+    "ghi_floor_for_ratio_Wm2": 20,
+    "never_full_days": 22,
+    "complete_window_days": 20,
+    "dropped_dates_and_observed_window_min": {
+      "2026-06-09": 282,
+      "2026-06-16": 0
+    },
+    "cap_allday": {
+      "actual_total_kWh": 76.69474833333334,
+      "simulated_total_kWh": 11.578522345318738,
+      "total_energy_error_pct": -84.90310927810107,
+      "mean_absolute_daily_error_kWh": 3.2558112994007296
+    },
+    "cap_inside_window": {
+      "actual_total_kWh": 43.23622555555555,
+      "simulated_total_kWh": 20.600084233995588,
+      "total_energy_error_pct": -52.35457311710545,
+      "mean_absolute_daily_error_kWh": 1.223371035059413
+    },
+    "faithful": {
+      "actual_total_kWh": 43.23622555555555,
+      "simulated_total_kWh": 36.692406354905906,
+      "total_energy_error_pct": -15.13503807644192,
+      "mean_absolute_daily_error_kWh": 1.63456505682325
+    }
+  }
+}
