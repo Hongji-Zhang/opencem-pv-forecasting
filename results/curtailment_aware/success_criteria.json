@@ -1,0 +1,90 @@
+{
+  "split": "test",
+  "main_horizon": 3,
+  "bootstrap_repeats": 2000,
+  "bootstrap_seed": 0,
+  "criteria": {
+    "structured_minus_lightgbm": {
+      "subset": "day",
+      "estimate_w": 11.453617775601217,
+      "ci_low_w": 7.941677524866979,
+      "ci_high_w": 14.82258488239503,
+      "rule": "95% CI upper bound < +3 W",
+      "status": "不通过"
+    },
+    "a_hat_minus_lightgbm": {
+      "subset": "day_free",
+      "estimate_w": 4.72841189366315,
+      "ci_low_w": 0.04170729796891309,
+      "ci_high_w": 9.011232803064367,
+      "rule": "95% CI upper bound < +3 W",
+      "status": "不通过"
+    },
+    "p_hat_classifier": {
+      "subset": "day",
+      "auc": 0.999394893740202,
+      "brier_score": 0.010745106164869001,
+      "rule": "AUC >= 0.9",
+      "status": "通过"
+    }
+  },
+  "other_horizons": {
+    "1": {
+      "structured_minus_lightgbm": {
+        "subset": "day",
+        "estimate_w": 7.7574835896491265,
+        "ci_low_w": 4.836814814914694,
+        "ci_high_w": 10.769215598079953
+      },
+      "a_hat_minus_lightgbm": {
+        "subset": "day_free",
+        "estimate_w": -1.157408007514988,
+        "ci_low_w": -4.231594176695883,
+        "ci_high_w": 1.4760551953177654
+      },
+      "p_hat_classifier": {
+        "subset": "day",
+        "auc": 0.9999295495881964,
+        "brier_score": 0.003885751408552762
+      }
+    },
+    "6": {
+      "structured_minus_lightgbm": {
+        "subset": "day",
+        "estimate_w": 13.55588897310767,
+        "ci_low_w": 8.673328122853796,
+        "ci_high_w": 18.049385139474506
+      },
+      "a_hat_minus_lightgbm": {
+        "subset": "day_free",
+        "estimate_w": 0.35951484414067636,
+        "ci_low_w": -10.069633649007187,
+        "ci_high_w": 9.428091051296185
+      },
+      "p_hat_classifier": {
+        "subset": "day",
+        "auc": 0.9991113482709133,
+        "brier_score": 0.012762644951953103
+      }
+    },
+    "12": {
+      "structured_minus_lightgbm": {
+        "subset": "day",
+        "estimate_w": 2.41837090083456,
+        "ci_low_w": -5.728604663528278,
+        "ci_high_w": 10.977289741558646
+      },
+      "a_hat_minus_lightgbm": {
+        "subset": "day_free",
+        "estimate_w": -26.083919963205688,
+        "ci_low_w": -51.59211850081698,
+        "ci_high_w": -4.772420341816902
+      },
+      "p_hat_classifier": {
+        "subset": "day",
+        "auc": 0.9981536411876824,
+        "brier_score": 0.01805328026968303
+      }
+    }
+  }
+}
