@@ -3,87 +3,178 @@
   "main_horizon": 3,
   "bootstrap_repeats": 2000,
   "bootstrap_seed": 0,
+  "test_reuse_note": "v2 是在看到 v1 的测试集结果后提出的，因此 v2 的测试集结果不是严格的事先检验。",
   "criteria": {
-    "structured_minus_lightgbm": {
-      "subset": "day",
-      "estimate_w": 11.453617775601217,
-      "ci_low_w": 7.941677524866979,
-      "ci_high_w": 14.82258488239503,
-      "rule": "95% CI upper bound < +3 W",
-      "status": "不通过"
+    "structured": {
+      "structured_minus_lightgbm": {
+        "subset": "day",
+        "estimate_w": 4.655041685680004,
+        "ci_low_w": 2.2002070547919876,
+        "ci_high_w": 7.2870931692622705,
+        "rule": "95% CI upper bound < +3 W",
+        "status": "不通过"
+      },
+      "a_hat_minus_lightgbm": {
+        "subset": "day_free",
+        "estimate_w": 4.72841189366315,
+        "ci_low_w": 0.04170729796891309,
+        "ci_high_w": 9.011232803064367,
+        "rule": "95% CI upper bound < +3 W",
+        "status": "不通过"
+      },
+      "p_hat_classifier": {
+        "subset": "day",
+        "auc": 0.999394893740202,
+        "brier_score": 0.010745106164869001,
+        "rule": "AUC >= 0.9",
+        "status": "通过"
+      }
     },
-    "a_hat_minus_lightgbm": {
-      "subset": "day_free",
-      "estimate_w": 4.72841189366315,
-      "ci_low_w": 0.04170729796891309,
-      "ci_high_w": 9.011232803064367,
-      "rule": "95% CI upper bound < +3 W",
-      "status": "不通过"
-    },
-    "p_hat_classifier": {
-      "subset": "day",
-      "auc": 0.999394893740202,
-      "brier_score": 0.010745106164869001,
-      "rule": "AUC >= 0.9",
-      "status": "通过"
+    "structured_v1": {
+      "structured_minus_lightgbm": {
+        "subset": "day",
+        "estimate_w": 11.453617775601217,
+        "ci_low_w": 7.941677524866979,
+        "ci_high_w": 14.82258488239503,
+        "rule": "95% CI upper bound < +3 W",
+        "status": "不通过"
+      },
+      "a_hat_minus_lightgbm": {
+        "subset": "day_free",
+        "estimate_w": 4.72841189366315,
+        "ci_low_w": 0.04170729796891309,
+        "ci_high_w": 9.011232803064367,
+        "rule": "95% CI upper bound < +3 W",
+        "status": "不通过"
+      },
+      "p_hat_classifier": {
+        "subset": "day",
+        "auc": 0.999394893740202,
+        "brier_score": 0.010745106164869001,
+        "rule": "AUC >= 0.9",
+        "status": "通过"
+      }
     }
   },
   "other_horizons": {
     "1": {
-      "structured_minus_lightgbm": {
-        "subset": "day",
-        "estimate_w": 7.7574835896491265,
-        "ci_low_w": 4.836814814914694,
-        "ci_high_w": 10.769215598079953
+      "structured": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": -1.336213718864073,
+          "ci_low_w": -3.1581879923733793,
+          "ci_high_w": 0.3573190123850119
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": -1.157408007514988,
+          "ci_low_w": -4.231594176695883,
+          "ci_high_w": 1.4760551953177654
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9999295495881964,
+          "brier_score": 0.003885751408552762
+        }
       },
-      "a_hat_minus_lightgbm": {
-        "subset": "day_free",
-        "estimate_w": -1.157408007514988,
-        "ci_low_w": -4.231594176695883,
-        "ci_high_w": 1.4760551953177654
-      },
-      "p_hat_classifier": {
-        "subset": "day",
-        "auc": 0.9999295495881964,
-        "brier_score": 0.003885751408552762
+      "structured_v1": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": 7.7574835896491265,
+          "ci_low_w": 4.836814814914694,
+          "ci_high_w": 10.769215598079953
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": -1.157408007514988,
+          "ci_low_w": -4.231594176695883,
+          "ci_high_w": 1.4760551953177654
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9999295495881964,
+          "brier_score": 0.003885751408552762
+        }
       }
     },
     "6": {
-      "structured_minus_lightgbm": {
-        "subset": "day",
-        "estimate_w": 13.55588897310767,
-        "ci_low_w": 8.673328122853796,
-        "ci_high_w": 18.049385139474506
+      "structured": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": 7.116316893794647,
+          "ci_low_w": 3.047358400238026,
+          "ci_high_w": 11.165540243991023
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": 0.35951484414067636,
+          "ci_low_w": -10.069633649007187,
+          "ci_high_w": 9.428091051296185
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9991113482709133,
+          "brier_score": 0.012762644951953103
+        }
       },
-      "a_hat_minus_lightgbm": {
-        "subset": "day_free",
-        "estimate_w": 0.35951484414067636,
-        "ci_low_w": -10.069633649007187,
-        "ci_high_w": 9.428091051296185
-      },
-      "p_hat_classifier": {
-        "subset": "day",
-        "auc": 0.9991113482709133,
-        "brier_score": 0.012762644951953103
+      "structured_v1": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": 13.55588897310767,
+          "ci_low_w": 8.673328122853796,
+          "ci_high_w": 18.049385139474506
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": 0.35951484414067636,
+          "ci_low_w": -10.069633649007187,
+          "ci_high_w": 9.428091051296185
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9991113482709133,
+          "brier_score": 0.012762644951953103
+        }
       }
     },
     "12": {
-      "structured_minus_lightgbm": {
-        "subset": "day",
-        "estimate_w": 2.41837090083456,
-        "ci_low_w": -5.728604663528278,
-        "ci_high_w": 10.977289741558646
+      "structured": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": 0.10818021720498905,
+          "ci_low_w": -8.378374083873794,
+          "ci_high_w": 9.195689680603298
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": -26.083919963205688,
+          "ci_low_w": -51.59211850081698,
+          "ci_high_w": -4.772420341816902
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9981536411876824,
+          "brier_score": 0.01805328026968303
+        }
       },
-      "a_hat_minus_lightgbm": {
-        "subset": "day_free",
-        "estimate_w": -26.083919963205688,
-        "ci_low_w": -51.59211850081698,
-        "ci_high_w": -4.772420341816902
-      },
-      "p_hat_classifier": {
-        "subset": "day",
-        "auc": 0.9981536411876824,
-        "brier_score": 0.01805328026968303
+      "structured_v1": {
+        "structured_minus_lightgbm": {
+          "subset": "day",
+          "estimate_w": 2.41837090083456,
+          "ci_low_w": -5.728604663528278,
+          "ci_high_w": 10.977289741558646
+        },
+        "a_hat_minus_lightgbm": {
+          "subset": "day_free",
+          "estimate_w": -26.083919963205688,
+          "ci_low_w": -51.59211850081698,
+          "ci_high_w": -4.772420341816902
+        },
+        "p_hat_classifier": {
+          "subset": "day",
+          "auc": 0.9981536411876824,
+          "brier_score": 0.01805328026968303
+        }
       }
     }
   }

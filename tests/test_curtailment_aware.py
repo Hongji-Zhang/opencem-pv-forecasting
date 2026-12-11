@@ -13,6 +13,7 @@ from src.curtailment_aware import (
     combine_predictions,
     fit_curtailment_offset,
     make_masked_features,
+    predict_recent_output,
 )
 from src.dataset import INTERVAL
 from src.features import LAG_COLUMNS, make_features
@@ -98,6 +99,53 @@ def test_offset_uses_only_curtailed_daytime_training_rows() -> None:
     heldout = table["split"].isin(["validation", "test"])
     table.loc[heldout, ["actual", "load_0"]] = [-2000.0, 5000.0]
     assert fit_curtailment_offset(table) == 30.0
+
+
+@pytest.mark.parametrize(("most_recent_lag", "expected_offset"), [(0, -88.0), (2, -15.0)])
+def test_recent_output_uses_latest_observed_curtailed_offset(
+    data: pd.DataFrame, most_recent_lag: int, expected_offset: float,
+) -> None:
+    horizon = 3
+    prediction_time = data.index[12]
+    target_time = prediction_time + horizon * INTERVAL
+    latest = prediction_time - most_recent_lag * INTERVAL
+    older = prediction_time - 11 * INTERVAL
+    data.loc[older, ["battsoc", "outsumw", "curtailment"]] = [99.0, 300.0, "curtailed"]
+    data.loc[latest, ["battsoc", "outsumw", "curtailment"]] = [95.0, 125.0, "curtailed"]
+    data.loc[prediction_time, "outsumw"] = 200.0
+
+    before = make_state_table(data, horizon).loc[[target_time]]
+    changed = data.copy()
+    future = changed.index > prediction_time
+    changed.loc[future, ["pv1power", "outsumw", "battsoc", "curtailment"]] = [
+        999.0, 123.0, 100.0, "curtailed",
+    ]
+    after = make_state_table(changed, horizon).loc[[target_time]]
+
+    # 最近一次限发要用那一刻的负载算偏移，再加到发出预测时的负载上。
+    assert before.at[target_time, "last_curtailed_offset"] == expected_offset
+    assert before.at[target_time, "n_curtailed_lags"] == 2
+    expected = 200.0 + expected_offset
+    assert predict_recent_output(before, -54.0).at[target_time] == expected
+    assert after.at[target_time, "actual"] != before.at[target_time, "actual"]
+    columns = ["last_curtailed_offset", "n_curtailed_lags"]
+    pd.testing.assert_frame_equal(before[columns], after[columns], check_exact=True)
+    assert predict_recent_output(after, -54.0).at[target_time] == expected
+
+
+def test_recent_output_falls_back_when_no_curtailed_lag(data: pd.DataFrame) -> None:
+    horizon = 3
+    prediction_time = data.index[12]
+    target_time = prediction_time + horizon * INTERVAL
+    data.loc[prediction_time, "outsumw"] = 180.0
+    # lag_12 已经太旧，目标时刻则还没到，两笔限发都不能用。
+    outside = [prediction_time - 12 * INTERVAL, target_time]
+    data.loc[outside, ["battsoc", "curtailment"]] = [100.0, "curtailed"]
+
+    table = make_state_table(data, horizon).loc[[target_time]]
+    assert table.at[target_time, "n_curtailed_lags"] == 0
+    assert pd.isna(table.at[target_time, "last_curtailed_offset"])
+    assert predict_recent_output(table, -27.5).at[target_time] == 152.5
 
 
 @pytest.mark.parametrize("horizon", [1, 3, 6, 12])

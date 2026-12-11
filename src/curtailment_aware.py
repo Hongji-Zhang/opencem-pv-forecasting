@@ -39,17 +39,20 @@ BASE_PARAMS = lightgbm_model.LightGBMConfig("all", "l1", 31, 50)
 CURTAILMENT_SOC = 95
 SOC_LAG_COLUMNS = [f"soc_lag_{k}" for k in range(len(LAG_COLUMNS))]
 CLASSIFIER_COLUMNS = FEATURE_COLUMNS + SOC_LAG_COLUMNS[:6] + ["soc_slope", "pv_minus_load_0"]
+LIMITED_COLUMNS = FEATURE_COLUMNS + ["last_curtailed_offset", "n_curtailed_lags"]
 COMBINATIONS = ("structured_expect", "structured_hard")
+STRUCTURED_MODELS = ("structured", "structured_v1")
 KEYS = ["target_time", "horizon"]
 METADATA = ["split", "actual", "is_day", "curtailment"]
 PREDICTION_COLUMNS = KEYS + METADATA + [
-    "persistence", "lightgbm", "structured", "a_hat", "p_hat", "c_hat",
+    "persistence", "lightgbm", *STRUCTURED_MODELS, "a_hat", "p_hat", "c_hat",
 ]
 
 DAY_SUBSETS = ("day", "day_curtailed", "day_free", "day_transition")
 SKILL_SUBSETS = ("day", "day_curtailed", "day_free")
-EVAL_MODELS = ("persistence", "lightgbm", "structured", "a_hat")
-COMMON_COLUMNS = ("actual", "persistence", "lightgbm", "structured")
+POWER_MODELS = ("persistence", "lightgbm", *STRUCTURED_MODELS)
+EVAL_MODELS = (*POWER_MODELS, "a_hat")
+COMMON_COLUMNS = ("actual", *POWER_MODELS)
 SCORE_KEYS = ["split", "horizon", "subset", "model"]
 BOOTSTRAP_REPEATS = 2000
 BOOTSTRAP_SEED = 0
@@ -58,11 +61,22 @@ MIN_CLASSIFIER_AUC = 0.9
 
 
 def add_state_features(table: pd.DataFrame, data: pd.DataFrame, horizon: int) -> pd.DataFrame:
-    """按原有功率滞后的时间戳查 SOC，保留原功率供分类器使用。"""
+    """在预测时刻及之前查 SOC 和负载，保留原功率供分类器使用。"""
     result = table.copy()
     prediction_times = table.index - horizon * dataset.INTERVAL
-    for lag, column in enumerate(SOC_LAG_COLUMNS):
-        result[column] = data["battsoc"].reindex(prediction_times - lag * dataset.INTERVAL).to_numpy()
+    last_offset = np.full(len(result), np.nan)
+    n_curtailed_lags = np.zeros(len(result), dtype=int)
+    for lag, (soc_column, power_column) in enumerate(zip(SOC_LAG_COLUMNS, LAG_COLUMNS)):
+        observations = data[["battsoc", "outsumw"]].reindex(prediction_times - lag * dataset.INTERVAL)
+        result[soc_column] = observations["battsoc"].to_numpy()
+        curtailed = observations["battsoc"].ge(CURTAILMENT_SOC).fillna(False).to_numpy(dtype=bool)
+        # 从 lag_0 往前找，只记录第一个限发点。光伏与负载必须来自同一时刻。
+        latest = curtailed & (n_curtailed_lags == 0)
+        load = observations["outsumw"].to_numpy()
+        last_offset[latest] = result[power_column].to_numpy()[latest] - load[latest]
+        n_curtailed_lags += curtailed
+    result["last_curtailed_offset"] = last_offset
+    result["n_curtailed_lags"] = n_curtailed_lags
     result["soc_slope"] = result["soc_lag_0"] - result["soc_lag_5"]
     result["pv_minus_load_0"] = result["lag_0"] - result["load_0"]
     return result
@@ -177,7 +191,7 @@ def fit_available_power(table: pd.DataFrame, horizon: int):
         )
         print(f"h={horizon} {winner['candidate']} 验证集白天不限发 MAE：原标签 {winner['mae_w']:.9f} W，"
               f"打乱训练标签（种子 0）{shuffled_mae:.9f} W。", flush=True)
-    return models[winner["candidate"]], features, selection
+    return models, variants, winner["candidate"], selection
 
 
 def fit_probability(table: pd.DataFrame) -> LGBMClassifier:
@@ -202,26 +216,52 @@ def mark_selected(selection: list[dict]) -> dict:
     return winner
 
 
-def select_limited_output(table: pd.DataFrame, horizon: int) -> tuple[float, list[dict]]:
-    """先从训练集估计 δ，再用验证集白天限发样本选择 Ĉ。"""
+def predict_recent_output(table: pd.DataFrame, delta: float) -> pd.Series:
+    """没有可用的最近限发偏移时，退回训练集的固定偏移 δ。"""
+    return table["load_0"] + table["last_curtailed_offset"].fillna(delta)
+
+
+def predict_limited_output(table: pd.DataFrame, candidate: str, delta: float, model) -> pd.Series:
+    """四种 Ĉ 共用这套预测公式，验证和测试的算式一致。"""
+    if candidate == "C_load":
+        return table["load_0"]
+    if candidate == "C_load_plus":
+        return table["load_0"] + delta
+    if candidate == "C_recent":
+        return predict_recent_output(table, delta)
+    if candidate == "C_lgbm":
+        return pd.Series(model.predict(table[LIMITED_COLUMNS]), index=table.index)
+    raise ValueError(f"未知限发输出候选：{candidate}")
+
+
+def select_limited_output(table: pd.DataFrame, horizon: int):
+    """从训练集拟合 δ 和限发回归，只按验证集白天限发 MAE 选择 Ĉ。"""
     delta = fit_curtailment_offset(table)
+    training = daytime_rows(table, "train", "curtailed").dropna(subset=["actual"])
     validation = daytime_rows(table, "validation", "curtailed").dropna(subset=["actual", "load_0"])
     if validation.empty:
         raise ValueError(f"h={horizon} 验证集没有可以比较 Ĉ 的白天限发样本。")
-    selection = [{
-        "horizon": horizon, "component": "C", "candidate": name, "validation_subset": "day_curtailed",
-        "mae_w": absolute_error(validation["load_0"] + offset, validation["actual"]),
-        "n_samples": len(validation), "offset_w": offset,
-    } for name, offset in (("C_load", 0.0), ("C_load_plus", delta))]
-    winner = mark_selected(selection)
-    return winner["offset_w"], selection
+    # 每个候选用同一批验证样本；历史偏移缺失时让树自己处理 NaN。
+    model, best_iteration = fit_component(
+        training[LIMITED_COLUMNS], training["actual"], validation[LIMITED_COLUMNS], validation["actual"],
+    )
+    selection = []
+    for name in ("C_load", "C_load_plus", "C_recent", "C_lgbm"):
+        predicted = predict_limited_output(validation, name, delta, model)
+        selection.append({
+            "horizon": horizon, "component": "C", "candidate": name, "validation_subset": "day_curtailed",
+            "mae_w": absolute_error(predicted, validation["actual"]), "n_samples": len(validation),
+            "offset_w": {"C_load": 0.0, "C_load_plus": delta}.get(name),
+            "best_iteration": best_iteration if name == "C_lgbm" else None,
+        })
+    return mark_selected(selection)["candidate"], delta, model, selection
 
 
 def predict_components(table: pd.DataFrame, horizon: int):
     """训练一个提前量的组成部分，再保存验证集和测试集的预测。"""
-    available_model, available_features, a_selection = fit_available_power(table, horizon)
+    available_models, available_features, a_candidate, a_selection = fit_available_power(table, horizon)
     classifier = fit_probability(table)
-    offset, c_selection = select_limited_output(table, horizon)
+    c_candidate, delta, c_model, c_selection = select_limited_output(table, horizon)
 
     heldout = table.loc[table["split"].isin(["validation", "test"])]
     predictions = heldout[METADATA].copy()
@@ -230,10 +270,19 @@ def predict_components(table: pd.DataFrame, horizon: int):
     # Â 沿用原始特征齐全的预测样本。遮掉的限发 lag 仍交给 LightGBM。
     a_inputs = day.dropna(subset=FEATURE_COLUMNS).index
     predictions["a_hat"] = np.nan
-    predictions.loc[a_inputs, "a_hat"] = predict_available(available_model, available_features.loc[a_inputs])
+    predictions.loc[a_inputs, "a_hat"] = predict_available(
+        available_models[a_candidate], available_features[a_candidate].loc[a_inputs],
+    )
+    # v1 固定用 A_plain 和训练集偏移，不受新候选的验证排名影响。
+    predictions["a_hat_v1"] = predictions["a_hat"]
+    if a_candidate != "A_plain":
+        predictions.loc[a_inputs, "a_hat_v1"] = predict_available(
+            available_models["A_plain"], available_features["A_plain"].loc[a_inputs],
+        )
     predictions["p_hat"] = np.nan
     predictions.loc[day.index, "p_hat"] = classifier.predict_proba(day[CLASSIFIER_COLUMNS])[:, 1]
-    predictions["c_hat"] = (heldout["load_0"] + offset).where(heldout["is_day"])
+    predictions["c_hat"] = predict_limited_output(day, c_candidate, delta, c_model)
+    predictions["c_hat_v1"] = predict_limited_output(day, "C_load_plus", delta, c_model)
     # 只在两端状态都已知的白天区间判断是否发生切换。
     now_soc = heldout["soc_lag_0"]
     target_state = heldout["curtailment"]
@@ -271,17 +320,22 @@ def align_predictions(predictions: pd.DataFrame, heldout: pd.DataFrame, method: 
     phase1_metadata = aligned[[f"{column}_phase1" for column in METADATA]].set_axis(METADATA, axis=1)
     pd.testing.assert_frame_equal(aligned[METADATA], phase1_metadata, check_dtype=False, check_exact=True)
 
-    daytime = aligned["is_day"] & aligned[["a_hat", "p_hat", "c_hat"]].notna().all(axis=1)
-    aligned["structured"] = aligned["lightgbm"].where(~aligned["is_day"])
-    day = aligned.loc[daytime]
-    aligned.loc[daytime, "structured"] = combine_predictions(day["a_hat"], day["p_hat"], day["c_hat"], method)
+    for model, a_col, c_col, combination in (
+        ("structured", "a_hat", "c_hat", method),
+        ("structured_v1", "a_hat_v1", "c_hat_v1", "structured_expect"),
+    ):
+        components = [a_col, "p_hat", c_col]
+        daytime = aligned["is_day"] & aligned[components].notna().all(axis=1)
+        aligned[model] = aligned["lightgbm"].where(~aligned["is_day"])
+        a_hat, p_hat, c_hat = (aligned.loc[daytime, col] for col in components)
+        aligned.loc[daytime, model] = combine_predictions(a_hat, p_hat, c_hat, combination)
     # comparison.csv 用第一阶段的四模型交集。冻结这份历史范围，避免换样本后误比 MAE。
     aligned["phase1_available"] = aligned[["ridge", "rnn_seed0"]].notna().all(axis=1)
-    return aligned[PREDICTION_COLUMNS + ["day_transition", "phase1_available"]]
+    return aligned[PREDICTION_COLUMNS + ["a_hat_v1", "day_transition", "phase1_available"]]
 
 
 def common_score_rows(predictions: pd.DataFrame) -> pd.DataFrame:
-    """实测和三种功率预测都存在才参与配对评分。"""
+    """实测和两种基线、两版结构化预测都存在才参与配对评分。"""
     return predictions.dropna(subset=list(COMMON_COLUMNS))
 
 
@@ -343,7 +397,7 @@ def ci_record(
     """保存配对点估计、95% CI 和实际参加重抽的天数。"""
     return {
         "split": split, "horizon": horizon, "subset": subset, "comparison": comparison,
-        "statistic": statistic, "unit": "W" if statistic == "mae_difference" else "fraction",
+        "statistic": statistic, "unit": "fraction" if statistic == "mae_skill" else "W",
         "estimate": interval.estimate, "ci_low": interval.ci_low, "ci_high": interval.ci_high,
         "n_samples": result.n_samples, "n_days": result.n_days,
     }
@@ -356,24 +410,26 @@ def score_intervals(common: pd.DataFrame) -> pd.DataFrame:
         subsets = evaluation_subsets(group)
         for subset in DAY_SUBSETS:
             selected = group.loc[subsets[subset]]
-            models = list(EVAL_MODELS if subset == "day_free" else EVAL_MODELS[:-1])
+            models = (*POWER_MODELS, "a_hat", "a_hat_v1") if subset == "day_free" else POWER_MODELS
             # 已按目标时刻选好子集，bootstrap 只负责在其中按日期重抽。
             result = bootstrap_mae(
                 selected, models, "day", n_boot=BOOTSTRAP_REPEATS, seed=BOOTSTRAP_SEED,
             )
             info = (split, horizon, subset, result)
-            rows.append(ci_record(
-                *info, "structured - lightgbm", "mae_difference",
-                result.difference("structured", "lightgbm"),
-            ))
-            if subset == "day_free":
+            for model in STRUCTURED_MODELS:
                 rows.append(ci_record(
-                    *info, "a_hat - lightgbm", "mae_difference",
-                    result.difference("a_hat", "lightgbm"),
+                    *info, f"{model} - lightgbm", "mae_difference", result.difference(model, "lightgbm"),
                 ))
+                if subset == "day":
+                    rows.append(ci_record(*info, model, "mae", result.mae(model)))
+            if subset == "day_free":
+                for model in ("a_hat", "a_hat_v1"):
+                    rows.append(ci_record(
+                        *info, f"{model} - lightgbm", "mae_difference", result.difference(model, "lightgbm"),
+                    ))
             # 限发 / 不限发的测试集技能分数也保存，方便复查图里的点和区间。
             if subset == "day" or (split == "test" and subset in SKILL_SUBSETS):
-                for model in ("structured", "lightgbm"):
+                for model in (*STRUCTURED_MODELS, "lightgbm"):
                     rows.append(ci_record(
                         *info, f"{model} vs persistence", "mae_skill",
                         result.skill(model, "persistence"),
@@ -404,10 +460,11 @@ def build_success_criteria(ci: pd.DataFrame, classifier: pd.DataFrame) -> dict:
     indexed_ci = ci.set_index(["split", "horizon", "subset", "comparison"])
     indexed_classifier = classifier.set_index(["split", "horizon"])
 
-    def values(horizon: int) -> dict:
+    def values(horizon: int, model: str) -> dict:
+        a_hat = "a_hat_v1" if model == "structured_v1" else "a_hat"
         comparisons = {
-            "structured_minus_lightgbm": ("day", "structured - lightgbm"),
-            "a_hat_minus_lightgbm": ("day_free", "a_hat - lightgbm"),
+            "structured_minus_lightgbm": ("day", f"{model} - lightgbm"),
+            "a_hat_minus_lightgbm": ("day_free", f"{a_hat} - lightgbm"),
         }
         results = {}
         for name, (subset, comparison) in comparisons.items():
@@ -423,21 +480,26 @@ def build_success_criteria(ci: pd.DataFrame, classifier: pd.DataFrame) -> dict:
         }
         return results
 
-    criteria = values(MAIN_HORIZON)
-    for name, result in criteria.items():
-        if name == "p_hat_classifier":
-            passed = result["auc"] >= MIN_CLASSIFIER_AUC
-            result["rule"] = f"AUC >= {MIN_CLASSIFIER_AUC:g}"
-        else:
-            passed = result["ci_high_w"] < NONINFERIORITY_MARGIN_W
-            result["rule"] = f"95% CI upper bound < +{NONINFERIORITY_MARGIN_W:g} W"
-        result["status"] = "通过" if passed else "不通过"
+    criteria = {model: values(MAIN_HORIZON, model) for model in STRUCTURED_MODELS}
+    for model_criteria in criteria.values():
+        for name, result in model_criteria.items():
+            if name == "p_hat_classifier":
+                passed = result["auc"] >= MIN_CLASSIFIER_AUC
+                result["rule"] = f"AUC >= {MIN_CLASSIFIER_AUC:g}"
+            else:
+                passed = result["ci_high_w"] < NONINFERIORITY_MARGIN_W
+                result["rule"] = f"95% CI upper bound < +{NONINFERIORITY_MARGIN_W:g} W"
+            result["status"] = "通过" if passed else "不通过"
 
     return {
         "split": "test", "main_horizon": MAIN_HORIZON,
         "bootstrap_repeats": BOOTSTRAP_REPEATS, "bootstrap_seed": BOOTSTRAP_SEED,
+        "test_reuse_note": "v2 是在看到 v1 的测试集结果后提出的，因此 v2 的测试集结果不是严格的事先检验。",
         "criteria": criteria,
-        "other_horizons": {str(h): values(h) for h in HORIZONS if h != MAIN_HORIZON},
+        "other_horizons": {
+            str(h): {model: values(h, model) for model in STRUCTURED_MODELS}
+            for h in HORIZONS if h != MAIN_HORIZON
+        },
     }
 
 
@@ -445,8 +507,9 @@ def plot_skill_ci(ci: pd.DataFrame, path: Path) -> None:
     """画测试集三个白天子集的技能分数，0 表示与持续性相当。"""
     titles = ("All daylight", "Curtailed daylight", "Uncurtailed daylight")
     models = (
-        ("lightgbm", "LightGBM", "#0072B2", "o", -0.9),
-        ("structured", "Structured", "#B84900", "s", 0.9),
+        ("lightgbm", "LightGBM", "#0072B2", "o", -1.4),
+        ("structured_v1", "Structured v1", "#7455A5", "^", 0),
+        ("structured", "Structured v2", "#B84900", "s", 1.4),
     )
     test_skill = ci.loc[ci["split"].eq("test") & ci["statistic"].eq("mae_skill")]
     fig, axes = plt.subplots(1, 3, figsize=(11, 4.3), sharey=True, layout="constrained")
@@ -490,11 +553,12 @@ def plot_example_days(predictions: pd.DataFrame, common: pd.DataFrame, path: Pat
     plot_days = block_dates(test["target_time"])
     fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharey=True, layout="constrained")
     horizon_minutes = int(MAIN_HORIZON * dataset.INTERVAL / pd.Timedelta(minutes=1))
-    fig.suptitle(f"Test set examples · {horizon_minutes}-min forecast")
+    fig.suptitle(f"Test set examples · {horizon_minutes}-min forecast · ranked by v2 minus LightGBM")
     lines = (
         ("actual", "Measured PV", "#202124", "-"),
         ("lightgbm", "LightGBM", "#0072B2", "-"),
-        ("structured", "Structured", "#B84900", "-"),
+        ("structured", "Structured v2", "#B84900", "-"),
+        ("structured_v1", "Structured v1", "#7455A5", "--"),
         ("a_hat", "Available PV estimate", "#008A72", "--"),
     )
     for ax, name, (date, delta) in zip(axes, ("Minimum", "Median rank", "Maximum"), ranked.items()):
@@ -507,7 +571,7 @@ def plot_example_days(predictions: pd.DataFrame, common: pd.DataFrame, path: Pat
         ax.xaxis.set_major_formatter(DateFormatter("%H:%M", tz=config.TIMEZONE))
         ax.grid(axis="y", alpha=0.25)
         prob = ax.twinx()
-        prob.plot(group["target_time"], group["p_hat"], color="#7455A5", linestyle=":",
+        prob.plot(group["target_time"], group["p_hat"], color="#767676", linestyle=":",
                   linewidth=1.5, label="Curtailment probability")
         prob.set(ylabel="Curtailment probability", ylim=(0, 1), yticks=[0, 0.5, 1])
         prob.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
