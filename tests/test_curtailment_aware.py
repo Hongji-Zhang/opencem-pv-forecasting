@@ -13,6 +13,7 @@ from src.curtailment_aware import (
     add_state_features,
     augment_censored_training,
     combine_predictions,
+    fit_censored_eval_state,
     fit_curtailment_offset,
     free_ratio_history,
     make_censor_aware_features,
@@ -197,6 +198,21 @@ def make_censor_test_inputs(data: pd.DataFrame, cs_target: pd.Series, horizon: i
     return table, free_ratio_history(data, cs_target, horizon, a=0.5)
 
 
+def test_censor_aware_keeps_load_and_mode_but_excludes_battery_inputs(censor_data: pd.DataFrame) -> None:
+    horizon = 3
+    targets = censor_data.index[-5:]
+    cs_target = pd.Series(400.0, index=censor_data.index)
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    rows, history = table.loc[targets], ratios.loc[targets]
+
+    features = make_censor_aware_features(rows, history)
+    augmented, _ = augment_censored_training(rows, history)
+
+    assert {"soc_0", "batt_power_0"}.isdisjoint(features.columns)
+    assert {"load_0", "is_offgrid"}.issubset(features.columns)
+    pd.testing.assert_index_equal(augmented.columns, features.columns)
+
+
 def test_censor_aware_features_use_only_eligible_past_readings(censor_data: pd.DataFrame) -> None:
     horizon = 3
     target = censor_data.index[-5]
@@ -270,7 +286,8 @@ def test_censored_evaluation_masks_history_but_never_changes_targets(censor_data
     table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
     row = table.loc[[target]].copy()
     original = row.copy()
-    features = make_censored_eval_features(row, ratios.loc[[target]])
+    censored_state = {"soc_0": 98.0, "batt_power_0": -3.0}
+    features = make_censored_eval_features(row, ratios.loc[[target]], censored_state)
 
     assert original.at[target, "yesterday"] == 75.0
     assert original.loc[target, LAG_COLUMNS].notna().all()
@@ -293,8 +310,35 @@ def test_censored_evaluation_masks_history_but_never_changes_targets(censor_data
     ]
     changed, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
     changed_row = changed.loc[[target]].copy()
-    changed_features = make_censored_eval_features(changed_row, ratios.loc[[target]])
+    changed_features = make_censored_eval_features(changed_row, ratios.loc[[target]], censored_state)
     assert changed_row.at[target, "actual"] == 999.0 != original.at[target, "actual"]
     assert changed_row.at[target, "curtailment"] == "curtailed"
     for candidate in features:
         pd.testing.assert_frame_equal(features[candidate], changed_features[candidate], check_exact=True)
+
+
+def test_censored_evaluation_uses_train_daytime_curtailed_battery_medians(censor_data: pd.DataFrame) -> None:
+    targets = censor_data.index[-9:]
+    censor_data.loc[targets, "split"] = ["train"] * 5 + ["validation", "test", "validation", "test"]
+    censor_data.loc[targets, "is_day"] = [True, True, True, True, False, True, True, True, True]
+    censor_data.loc[targets, "curtailment"] = ["curtailed"] * 3 + ["free"] + ["curtailed"] * 3 + ["free"] * 2
+    censor_data.loc[targets, "battsoc"] = [95.0, 100.0, 97.0, 30.0, 99.0, 96.0, 96.0, 70.0, 60.0]
+    censor_data.loc[targets, "battery_power_w"] = [-12.0, 6.0, -3.0, 444.0, -99.0, 222.0, 111.0, 440.0, 330.0]
+    cs_target = pd.Series(400.0, index=censor_data.index)
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon=3)
+
+    # 只取同时满足训练、白天、限发的三笔当时读数，不取提前 3 步的电池状态。
+    censored_state = fit_censored_eval_state(censor_data)
+    assert censored_state == {"soc_0": 97.0, "batt_power_0": -3.0}
+
+    evaluation = table.loc[targets[-2:]].copy()
+    features = make_censored_eval_features(evaluation, ratios, censored_state)
+    for candidate in ("A_plain", "A_masked"):
+        for column, median in censored_state.items():
+            assert features[candidate][column].eq(median).all()
+            assert evaluation[column].ne(median).all()
+
+    aware = features["A_censor_aware"]
+    ordinary = make_censor_aware_features(evaluation, ratios)
+    pd.testing.assert_index_equal(aware.columns, ordinary.columns)
+    assert censored_state.keys().isdisjoint(aware.columns)

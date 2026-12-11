@@ -14,6 +14,7 @@ from src.surplus_scheduling import (
     energy_account,
     policy_power,
     select_parameters,
+    summarize_test_available,
     success_criteria,
 )
 
@@ -60,6 +61,30 @@ def test_surplus_scales_available_power_before_subtracting_observed_pv() -> None
     np.testing.assert_allclose(result["s_low"], [0, 322.5, 0])
     np.testing.assert_allclose(result["s_high"], [0, 600, 0])
     np.testing.assert_allclose(result["s_clear"], [0, 800, 0])
+
+
+def test_available_power_diagnostic_groups_test_rows_and_pairs_pr25_estimates() -> None:
+    frame = pd.DataFrame({
+        "split": ["validation"] + ["test"] * 8,
+        "battsoc": [100, 95, 96, 100, 98, 94, 94.9, 94, np.nan],
+        "a_hat": [9000, 100, 200, 300, np.nan, 400, 800, np.nan, 9000],
+        "a_hat_cens": [9000, 600, 900, 1200, np.nan, 1200, 1600, np.nan, 9000],
+        "available_w": [9000, 1300, 1700, np.nan, 1700, 1250, np.nan, 1, 9000],
+    })
+
+    # 预测和 PR #25 都有结果时才能成对比较。缺少 PR #25 的行仍计入预测中位数。
+    expected = pd.DataFrame({
+        "split": ["test", "test"],
+        "horizon": [1, 1],
+        "curtailment": ["curtailed", "free"],
+        "n_predictions": [3, 2],
+        "a_hat_median_w": [200.0, 600.0],
+        "a_hat_cens_median_w": [900.0, 1400.0],
+        "n_paired": [2, 1],
+        "a_hat_cens_paired_median_w": [750.0, 1200.0],
+        "pr25_available_paired_median_w": [1500.0, 1250.0],
+    })
+    pd.testing.assert_frame_equal(summarize_test_available(frame), expected, check_exact=True)
 
 
 def test_policy_formulas_and_power_limits(policy_frame: pd.DataFrame) -> None:
@@ -145,7 +170,7 @@ def test_parameter_selection_uses_only_validation() -> None:
     pd.testing.assert_frame_equal(changed_selection, selection, check_exact=True)
 
 
-def test_success_criteria_keep_same_rule_and_mark_second_round_exploratory() -> None:
+def test_success_criteria_keep_same_rule_and_mark_later_rounds_exploratory() -> None:
     ci = pd.DataFrame({
         "comparison": [
             "structured_v1 - reactive", "structured_v1 - clearsky",
@@ -158,4 +183,5 @@ def test_success_criteria_keep_same_rule_and_mark_second_round_exploratory() -> 
     assert not policies["structured_v1"]["exploratory"]
     assert policies["structured_cens"]["passed"]
     assert policies["structured_cens"]["exploratory"]
-    assert "看到第 1 轮测试集结果之后" in policies["structured_cens"]["note"]
+    assert "第 2、3 轮" in policies["structured_cens"]["note"]
+    assert "看到前一轮测试集结果之后" in policies["structured_cens"]["note"]

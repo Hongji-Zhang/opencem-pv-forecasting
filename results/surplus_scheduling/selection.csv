@@ -12,8 +12,8 @@ structured_v1,0.250000000,0.087990619,False
 structured_v1,0.500000000,0.175981238,False
 structured_v1,0.750000000,0.263971857,False
 structured_v1,1.000000000,0.351962476,True
-structured_cens,0.250000000,0.163425863,False
-structured_cens,0.500000000,0.326851727,False
-structured_cens,0.750000000,0.482931356,False
-structured_cens,1.000000000,0.610645969,True
+structured_cens,0.250000000,3.557703461,False
+structured_cens,0.500000000,7.104480627,False
+structured_cens,0.750000000,9.819521895,False
+structured_cens,1.000000000,11.606707843,True
 oracle,,25.232113509,True

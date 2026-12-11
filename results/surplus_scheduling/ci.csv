@@ -1,6 +1,6 @@
 split,lambda,comparison,estimate_kwh_per_day,ci_low_kwh_per_day,ci_high_kwh_per_day,n_days,bootstrap_repeats,bootstrap_seed
 test,1.000000000,structured_v1 - reactive,-2.283927359,-3.167320398,-1.318604377,23,2000,0
 test,1.000000000,structured_v1 - clearsky,-3.428508309,-4.652815668,-2.080706986,23,2000,0
-test,1.000000000,structured_cens - reactive,-2.244391161,-3.136585860,-1.277352646,23,2000,0
-test,1.000000000,structured_cens - clearsky,-3.388972112,-4.614563465,-2.033565086,23,2000,0
+test,1.000000000,structured_cens - reactive,-0.120197438,-0.548618420,0.354693470,23,2000,0
+test,1.000000000,structured_cens - clearsky,-1.264778388,-2.013137937,-0.437757979,23,2000,0
 test,1.000000000,reactive - none,2.393967039,1.404180405,3.311928292,23,2000,0

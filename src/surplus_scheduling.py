@@ -101,7 +101,28 @@ def add_surplus(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.assign(**surplus)
 
 
-def load_case() -> tuple[pd.DataFrame, pd.Series]:
+def summarize_test_available(frame: pd.DataFrame) -> pd.DataFrame:
+    """按真实状态汇总白天 h=1 的可发功率，再在相同区间对照事后估计。"""
+    test = frame.loc[frame["split"].eq("test") & np.isfinite(frame["a_hat_cens"])]
+    soc = test["battsoc"]
+    rows = []
+    for state, mask in (("curtailed", soc.ge(SOC_LIMIT)), ("free", soc.lt(SOC_LIMIT))):
+        group = test.loc[mask]
+        # PR #25 的当日指数是事后参考，不是真值，不放进策略的输入。
+        paired = group.loc[np.isfinite(group["available_w"])]
+        rows.append({
+            "split": "test", "horizon": HORIZON, "curtailment": state,
+            "n_predictions": len(group),
+            "a_hat_median_w": group["a_hat"].median(),
+            "a_hat_cens_median_w": group["a_hat_cens"].median(),
+            "n_paired": len(paired),
+            "a_hat_cens_paired_median_w": paired["a_hat_cens"].median(),
+            "pr25_available_paired_median_w": paired["available_w"].median(),
+        })
+    return pd.DataFrame(rows)
+
+
+def load_case() -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
     """按目标时刻对齐已有预测和记账数据，每个策略使用同一批有效区间。"""
     data = pd.read_parquet(dataset.DATASET_PATH).tz_convert(config.TIMEZONE).sort_index()
     predictions = pd.read_parquet(PREDICTIONS_PATH)
@@ -114,6 +135,8 @@ def load_case() -> tuple[pd.DataFrame, pd.Series]:
     targets = data.loc[scope, ["split", "pv1power", "battsoc"]]
     frame = targets.join(decision_inputs(data, targets.index)).join(forecasts, validate="one_to_one")
     frame = add_surplus(frame.join(available_power_5min(), validate="one_to_one"))
+    # 先检查所有有效预测，不让调度记账的筛选条件悄悄改变中位数的样本。
+    available_check = summarize_test_available(frame)
     # 先按 v1 的规则筛选，再核对新策略也能用这些区间，避免因缺值悄悄换一批样本。
     required = ["pv1power", "battsoc", "soc_0", "load_0", "clearsky_available",
                 *prediction_columns, *SURPLUS_COLUMNS.values()]
@@ -121,7 +144,7 @@ def load_case() -> tuple[pd.DataFrame, pd.Series]:
     frame = frame.loc[valid]
     if not np.isfinite(frame["a_hat_cens"]).all():
         raise ValueError("原有 v1 回放区间缺少 a_hat_cens，无法在同一批样本上比较")
-    return frame, targets.groupby("split").size()
+    return frame, targets.groupby("split").size(), available_check
 
 
 def policy_power(
@@ -254,7 +277,7 @@ def success_criteria(ci: pd.DataFrame) -> dict:
             "passed": all(row["passed"] for row in comparisons.values()),
             "exploratory": policy == "structured_cens",
         }
-    policies["structured_cens"]["note"] = "第 2 轮的修改是在看到第 1 轮测试集结果之后提出的，属于探索性结果。"
+    policies["structured_cens"]["note"] = "第 2、3 轮的修改是在看到前一轮测试集结果之后提出的，属于探索性结果。"
     return {
         "split": "test", "scenario": "daily_index", "lambda": MAIN_PENALTY,
         "rule": "Both paired 95% CI lower bounds must be strictly greater than 0 kWh/day.",
@@ -391,7 +414,7 @@ def main() -> None:
             from curtailment_aware import main as generate_predictions
         generate_predictions()
 
-    frame, possible = load_case()
+    frame, possible, available_check = load_case()
     for split in SPLITS:
         subset = frame.loc[frame["split"].eq(split)]
         n_days = subset.index.normalize().nunique()
@@ -405,7 +428,10 @@ def main() -> None:
     criteria = success_criteria(ci)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    for name, table in (("selection", selection), ("daily", daily), ("summary", summary), ("ci", ci)):
+    for name, table in (
+        ("selection", selection), ("daily", daily), ("summary", summary), ("ci", ci),
+        ("available_power_check", available_check),
+    ):
         table.to_csv(OUT_DIR / f"{name}.csv", index=False, float_format="%.9f")
     (OUT_DIR / "success_criteria.json").write_text(
         json.dumps(criteria, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -413,6 +439,8 @@ def main() -> None:
     plot_policy_comparison(daily, OUT_DIR / "policy_comparison.png")
     example_day = plot_example_day(frame, daily, powers, OUT_DIR / "example_day.png")
     print(f"验证集参数：{selected}")
+    print("测试集白天 h=1 可发功率中位数对照（W，PR #25 为事后估计）：")
+    print(available_check.to_string(index=False))
     for policy, result in criteria["policies"].items():
         print(f"{policy}：{'通过' if result['passed'] else '未通过'}。")
     print(f"示例日：{example_day}。")

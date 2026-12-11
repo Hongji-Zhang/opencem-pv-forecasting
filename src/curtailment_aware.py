@@ -41,7 +41,9 @@ BASE_PARAMS = lightgbm_model.LightGBMConfig("all", "l1", 31, 50)
 CURTAILMENT_SOC = 95
 SOC_LAG_COLUMNS = [f"soc_lag_{k}" for k in range(len(LAG_COLUMNS))]
 CENSOR_HISTORY_STEPS = 36
-CENSOR_COLUMNS = FEATURE_COLUMNS + [
+CENSOR_STATE_COLUMNS = ["soc_0", "batt_power_0"]
+CENSOR_BASE_COLUMNS = [column for column in FEATURE_COLUMNS if column not in CENSOR_STATE_COLUMNS]
+CENSOR_COLUMNS = CENSOR_BASE_COLUMNS + [
     "n_curtailed_lags", "cs_now", "cs_target", "last_free_ratio", "steps_since_free",
 ]
 CENSORED_CANDIDATES = ("A_plain", "A_masked", "A_censor_aware", "cs_climatology")
@@ -140,7 +142,8 @@ def make_censor_aware_features(
     censor_yesterday: bool = False,
 ) -> pd.DataFrame:
     """把真实和模拟的限发合在一起，并从剩下的历史中重找最近的比值。"""
-    features = table[FEATURE_COLUMNS].copy()
+    # 不把电池状态直接交给模型。充电功率会让模型从负载反推出被遮住的光伏功率。
+    features = table[CENSOR_BASE_COLUMNS].copy()
     depths = np.broadcast_to(censor_depth, (len(table),))[:, None]
     soc = table[SOC_LAG_COLUMNS].astype(float).set_axis(LAG_COLUMNS, axis=1)
     curtailed = soc.ge(CURTAILMENT_SOC) | (np.arange(len(LAG_COLUMNS)) < depths)
@@ -159,7 +162,7 @@ def make_censor_aware_features(
     has_free = eligible.any(axis=1)
     features["last_free_ratio"] = np.where(has_free, ratios[np.arange(len(table)), closest], np.nan)
     features["steps_since_free"] = np.where(has_free, steps[closest], CENSOR_HISTORY_STEPS + 1)
-    return features
+    return features[CENSOR_COLUMNS]
 
 
 def augment_censored_training(
@@ -175,16 +178,18 @@ def augment_censored_training(
 
 
 def make_censored_eval_features(
-    table: pd.DataFrame, ratio_history: pd.DataFrame,
+    table: pd.DataFrame, ratio_history: pd.DataFrame, censored_state: dict[str, float],
 ) -> dict[str, pd.DataFrame]:
-    """模拟最近 12 笔和昨日功率全被截断，不改目标值或其他观测。"""
-    plain = table[FEATURE_COLUMNS].copy()
+    """遮住最近 12 笔和昨日功率，并把电池状态换成训练集的限发典型值。"""
+    # 只改模型输入的副本，不能用不限发状态提示模型，也不能改真实分组或目标值。
+    simulated = table.assign(**censored_state)
+    plain = simulated[FEATURE_COLUMNS].copy()
     plain[LAG_COLUMNS + ["yesterday"]] = np.nan
-    masked = make_masked_features(table)
+    masked = make_masked_features(simulated)
     masked[LAG_COLUMNS + ["yesterday", "last_free_lag"]] = np.nan
     masked["n_curtailed_lags"] = len(LAG_COLUMNS)
     aware = make_censor_aware_features(
-        table, ratio_history, censor_depth=len(LAG_COLUMNS), censor_yesterday=True,
+        simulated, ratio_history, censor_depth=len(LAG_COLUMNS), censor_yesterday=True,
     )
     return {"A_plain": plain, "A_masked": masked, "A_censor_aware": aware}
 
@@ -206,6 +211,16 @@ def daytime_rows(table: pd.DataFrame, split: str, state: str | None = None) -> p
     if state is not None:
         keep &= table["curtailment"].eq(state).fillna(False)
     return table.loc[keep]
+
+
+def fit_censored_eval_state(data: pd.DataFrame) -> dict[str, float]:
+    """只用训练集白天限发时的原始 5 分钟读数，每列分别忽略缺测。"""
+    # 取限发当时的电池状态。不能用提前 h 步的读数，那时电池可能还没满。
+    curtailed = daytime_rows(data, "train", "curtailed")
+    medians = curtailed[["battsoc", "battery_power_w"]].median()
+    if not np.isfinite(medians).all():
+        raise ValueError("训练集没有足够的白天限发读数来估计典型电池状态。")
+    return {"soc_0": float(medians["battsoc"]), "batt_power_0": float(medians["battery_power_w"])}
 
 
 def fit_curtailment_offset(table: pd.DataFrame) -> float:
@@ -310,6 +325,7 @@ def score_censored_candidates(
 def estimate_censored_available(
     table: pd.DataFrame, horizon: int, models: dict, ordinary: dict,
     ratio_history: pd.DataFrame, climatology: pd.Series, prediction_index: pd.Index,
+    censored_state: dict[str, float],
 ) -> tuple[np.ndarray, list[dict]]:
     """训练新候选，用验证集模拟截断选赢家，再报告测试表现。"""
     training = daytime_rows(table, "train", "free").dropna(subset=["actual"])
@@ -318,7 +334,7 @@ def estimate_censored_available(
         raise ValueError(f"h={horizon} 缺少截断实验所需的训练集或验证集白天不限发实测。")
 
     train_x, train_y = augment_censored_training(training, ratio_history)
-    validation_x = make_censored_eval_features(validation, ratio_history)
+    validation_x = make_censored_eval_features(validation, ratio_history, censored_state)
     aware, _ = fit_component(train_x, train_y, validation_x["A_censor_aware"], validation["actual"])
     models = {**models, "A_censor_aware": aware}
     ordinary = {**ordinary, "A_censor_aware": make_censor_aware_features(table, ratio_history)}
@@ -331,11 +347,15 @@ def estimate_censored_available(
     if test.empty:
         raise ValueError(f"h={horizon} 缺少截断实验所需的测试集白天不限发实测。")
     test_scores = score_censored_candidates(
-        test, "test", horizon, models, ordinary, make_censored_eval_features(test, ratio_history), climatology,
+        test, "test", horizon, models, ordinary,
+        make_censored_eval_features(test, ratio_history, censored_state), climatology,
     )
     scores = validation_scores + test_scores
     for row in scores:
         row["selected_on_validation"] = row["candidate"] == winner
+        # 两个分区都用同一份训练集常数。没有这两列的候选不受影响。
+        row["train_day_curtailed_soc_0_median_pct"] = censored_state["soc_0"]
+        row["train_day_curtailed_batt_power_0_median_w"] = censored_state["batt_power_0"]
 
     # 回放用实际可见的历史。人工截断只用于选候选和测出候选的弱点。
     if winner == "cs_climatology":
@@ -408,6 +428,7 @@ def select_limited_output(table: pd.DataFrame, horizon: int):
 
 def predict_components(
     table: pd.DataFrame, horizon: int, ratio_history: pd.DataFrame, climatology: pd.Series,
+    censored_state: dict[str, float],
 ):
     """训练一个提前量的组成部分，再保存验证集和测试集的预测。"""
     available_models, available_features, a_candidate, a_selection = fit_available_power(table, horizon)
@@ -426,7 +447,7 @@ def predict_components(
     )
     # 新列沿用 S1 的有效预测范围，调度两版就能在同一批时间点评分。
     censored_prediction, censored_scores = estimate_censored_available(
-        table, horizon, available_models, available_features, ratio_history, climatology, a_inputs,
+        table, horizon, available_models, available_features, ratio_history, climatology, a_inputs, censored_state,
     )
     predictions["a_hat_cens"] = np.nan
     predictions.loc[a_inputs, "a_hat_cens"] = censored_prediction
@@ -772,13 +793,14 @@ def main() -> None:
     if not np.isfinite(r_bar):
         raise ValueError("训练集没有可用来估计晴空比值的不限发白天实测。")
     climatology = a * cs_target * r_bar
+    censored_state = fit_censored_eval_state(data)
 
     parts, selection, censored_eval = [], [], []
     for horizon in HORIZONS:
         table = add_state_features(make_features(data, horizon), data, horizon)
         table = add_censor_context(table, data, cs_target, horizon)
         ratios = free_ratio_history(data, cs_target, horizon, a)
-        predictions, candidates, censored_scores = predict_components(table, horizon, ratios, climatology)
+        predictions, candidates, censored_scores = predict_components(table, horizon, ratios, climatology, censored_state)
         parts.append(predictions)
         selection.extend(candidates)
         censored_eval.extend(censored_scores)
