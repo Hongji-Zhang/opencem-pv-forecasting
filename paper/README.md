@@ -1,7 +1,7 @@
 # 论文初稿
 
 - `main.tex`：IEEE 会议格式，5 页（含参考文献）。编译命令：`cd paper && tectonic main.tex`，生成 `main.pdf`。
-- `refs.bib`：20 篇参考文献。
+- `refs.bib`：21 篇参考文献。
 - 第 2 版（2026-12-11）根据两份独立评审修改，评审报告见 [`docs/reviews/`](../docs/reviews/)。
 - `make_figures.py`：从 `results/` 和 1 分钟数据生成 4 张图，不重新训练任何模型。运行：`.venv/bin/python paper/make_figures.py`。
 - `figures/`：图（PDF）。
@@ -29,8 +29,9 @@
 3. **AI 使用声明**：致谢里已经写了一句。要按会议的具体要求和组里的习惯修改。
 4. **参考文献核对**：
    - 第 2 版新增的 6 篇（Tawn、Bui、Herzberg、Verhoeven、Filsoch、Zhang & Diao）以及 Scolari 的期刊版，总 agent 都已联网核实过。
-   - 评审 A 提到的 Pan 等 2026（SSRN 7548619，风电截断感知预测）可能是最接近的一篇，但网页拒绝访问，**没能核实，暂时没有引用**。请人工打开看一下，如果确实存在，应该加进引言。
-   - [1] Messner 等 2014：卷、期、页码来自总 agent 的记忆，出版社网页无法打开，**需要核对**。
+   - Pan 等 2026（SSRN 7548619）：负责人下载了全文，总 agent 读过摘要、引言和结论，已引用（引言 + 第 V-C 节）。它是**未经同行评审的预印本**，投稿前看看是否已正式发表。
+   - [1] Messner 等 2014：卷、期、页码已经和 Pan 等文献的参考文献 [19] 核对一致，并补上了 DOI 10.1002/we.1666。
+   - 可以考虑补充（尚未核实）：Wang & Wang 2026，"Censored available-power data bias dispatch decisions in curtailed wind farms"，SSRN 7025858。
    - [7] Bartels 等：作者列表只写了第一作者加 "et al."，需要补全。
    - [5] Depoortere 等：期刊信息来自 arXiv 页面，需要确认是否已正式发表。
    - 其余文献是经典文献，或者已经读过 arXiv 页面。
