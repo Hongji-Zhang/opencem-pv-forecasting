@@ -11,6 +11,7 @@ from src.offgrid_curtailment import (
     clip_pv,
     daily_clear_sky_index,
     fake_curtailment_day,
+    fake_day_scores,
     fit_clear_sky_envelope,
     get_train_window_start_minute,
     lost_energy_kwh,
@@ -182,3 +183,51 @@ def test_window_cap_clips_only_inside_window_and_checks_every_window_minute(star
         invalid = day.copy()
         invalid.loc[mid, column] = invalid_value
         assert fake_curtailment_day(invalid, "window_cap", window_start_minute=start_minute) is None
+
+
+def test_window_faithful_scores_the_whole_window_and_fits_k_only_outside():
+    times = pd.date_range("2026-06-22 14:57", "2026-06-22 16:00", freq="min", tz=TIMEZONE)
+    day = pd.DataFrame({
+        "pv1power": 500.0,
+        "outsumw": 300.0,
+        "battsoc": 90.0,
+        "is_day": True,
+        "ghi_clearsky": 100.0,
+        "envelope_w": 1000.0,
+    }, index=times)
+    day.loc[times[0], "is_day"] = False
+    window = times[-4:-1]  # 15:57 至 15:59。16:00 已出窗。
+    day.loc[window, "pv1power"] = [900.0, 200.0, 600.0]
+    day.loc[window, "outsumw"] = [300.0, 450.0, 700.0]
+
+    case, k = fake_curtailment_day(day, "window_faithful", window_start_minute=15 * 60 + 57)
+
+    # 只有窗外的 60 个白天分钟参与中位数，窗内两个没损失的分钟也不能参与。
+    expected_for_k = times[1:-4].append(times[-1:])
+    pd.testing.assert_index_equal(case.index[case["used_for_k"]], expected_for_k)
+    pd.testing.assert_index_equal(case.index[case["marked_curtailed"]], window)
+    assert k == 0.5
+    assert case.loc[window, "observed_w"].tolist() == [300.0, 200.0, 600.0]
+    assert case.loc[times[-1], "observed_w"] == 500.0  # 出窗后即使超过负载也不截断。
+
+    scores = fake_day_scores(case, "daily_index", k)
+
+    assert scores["clipped_minutes"] == 1
+    assert scores["marked_minutes"] == scores["scored_minutes"] == 3
+    # 真实损失为 [600, 0, 0]，估计损失为 [200, 300, 0]，单位 W·分钟。
+    assert scores["true_clipped_kwh"] == pytest.approx(600 / 60_000)
+    assert scores["estimated_clipped_kwh"] == pytest.approx(500 / 60_000)
+    assert scores["energy_error_kwh"] == pytest.approx(-100 / 60_000)
+    assert scores["energy_error_pct"] == pytest.approx(-100 / 600 * 100)
+    # 观测功率加上估计损失后，功率误差为 [-400, +300, 0] W。
+    assert scores["mae_w"] == pytest.approx((400 + 300) / 3)
+    assert scores["rmse_w"] == pytest.approx(((400**2 + 300**2) / 3) ** 0.5)
+
+    # 这一窗如果没有实际损失，仍需评分，但不能计算相对真实损失的百分比。
+    day.loc[window, "outsumw"] = 1_000.0
+    case, k = fake_curtailment_day(day, "window_faithful", window_start_minute=15 * 60 + 57)
+    scores = fake_day_scores(case, "daily_index", k)
+    assert scores["scored_minutes"] == 3
+    assert scores["true_clipped_kwh"] == 0.0
+    assert scores["energy_error_kwh"] == pytest.approx(300 / 60_000)
+    assert pd.isna(scores["energy_error_pct"])

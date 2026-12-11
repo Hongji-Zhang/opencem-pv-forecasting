@@ -97,6 +97,7 @@
           "clear_sky": {
             "qualified_days": 21,
             "scored_days": 21,
+            "marked_minutes": 8531,
             "clipped_minutes": 8531,
             "scored_minutes": 8531,
             "mae_w": 1412.7242541336418,
@@ -110,6 +111,7 @@
           "daily_index": {
             "qualified_days": 21,
             "scored_days": 21,
+            "marked_minutes": 8531,
             "clipped_minutes": 8531,
             "scored_minutes": 8531,
             "mae_w": 569.6279218133293,
@@ -125,6 +127,7 @@
           "clear_sky": {
             "qualified_days": 7,
             "scored_days": 7,
+            "marked_minutes": 3316,
             "clipped_minutes": 3316,
             "scored_minutes": 3316,
             "mae_w": 1466.8871203757938,
@@ -138,6 +141,7 @@
           "daily_index": {
             "qualified_days": 7,
             "scored_days": 7,
+            "marked_minutes": 3316,
             "clipped_minutes": 3316,
             "scored_minutes": 3316,
             "mae_w": 517.4997860845509,
@@ -153,6 +157,7 @@
           "clear_sky": {
             "qualified_days": 11,
             "scored_days": 11,
+            "marked_minutes": 4218,
             "clipped_minutes": 4218,
             "scored_minutes": 4218,
             "mae_w": 1290.816773171136,
@@ -166,6 +171,7 @@
           "daily_index": {
             "qualified_days": 11,
             "scored_days": 11,
+            "marked_minutes": 4218,
             "clipped_minutes": 4218,
             "scored_minutes": 4218,
             "mae_w": 640.7850829940944,
@@ -181,6 +187,7 @@
           "clear_sky": {
             "qualified_days": 3,
             "scored_days": 3,
+            "marked_minutes": 997,
             "clipped_minutes": 997,
             "scored_minutes": 997,
             "mae_w": 1748.3327699218798,
@@ -194,6 +201,7 @@
           "daily_index": {
             "qualified_days": 3,
             "scored_days": 3,
+            "marked_minutes": 997,
             "clipped_minutes": 997,
             "scored_minutes": 997,
             "mae_w": 441.960913003061,
@@ -216,6 +224,7 @@
           "clear_sky": {
             "qualified_days": 20,
             "scored_days": 20,
+            "marked_minutes": 3905,
             "clipped_minutes": 3905,
             "scored_minutes": 3905,
             "mae_w": 1694.9833767468326,
@@ -229,6 +238,7 @@
           "daily_index": {
             "qualified_days": 20,
             "scored_days": 20,
+            "marked_minutes": 3905,
             "clipped_minutes": 3905,
             "scored_minutes": 3905,
             "mae_w": 492.4793181612803,
@@ -244,6 +254,7 @@
           "clear_sky": {
             "qualified_days": 7,
             "scored_days": 7,
+            "marked_minutes": 1620,
             "clipped_minutes": 1620,
             "scored_minutes": 1620,
             "mae_w": 1660.6925089428678,
@@ -257,6 +268,7 @@
           "daily_index": {
             "qualified_days": 7,
             "scored_days": 7,
+            "marked_minutes": 1620,
             "clipped_minutes": 1620,
             "scored_minutes": 1620,
             "mae_w": 534.6608439666991,
@@ -272,6 +284,7 @@
           "clear_sky": {
             "qualified_days": 11,
             "scored_days": 11,
+            "marked_minutes": 1948,
             "clipped_minutes": 1948,
             "scored_minutes": 1948,
             "mae_w": 1640.328950722985,
@@ -285,6 +298,7 @@
           "daily_index": {
             "qualified_days": 11,
             "scored_days": 11,
+            "marked_minutes": 1948,
             "clipped_minutes": 1948,
             "scored_minutes": 1948,
             "mae_w": 469.70796092754006,
@@ -300,6 +314,7 @@
           "clear_sky": {
             "qualified_days": 2,
             "scored_days": 2,
+            "marked_minutes": 337,
             "clipped_minutes": 337,
             "scored_minutes": 337,
             "mae_w": 2175.749037687124,
@@ -313,6 +328,7 @@
           "daily_index": {
             "qualified_days": 2,
             "scored_days": 2,
+            "marked_minutes": 337,
             "clipped_minutes": 337,
             "scored_minutes": 337,
             "mae_w": 421.3354964596402,
@@ -325,6 +341,133 @@
           }
         }
       }
+    },
+    "window_faithful": {
+      "t0_local": "11:18",
+      "end_local": "16:00",
+      "timezone": "Asia/Shanghai",
+      "by_split": {
+        "all": {
+          "clear_sky": {
+            "qualified_days": 20,
+            "scored_days": 20,
+            "marked_minutes": 5640,
+            "clipped_minutes": 3905,
+            "scored_minutes": 5640,
+            "mae_w": 1898.7926044751462,
+            "rmse_w": 1997.7112526340998,
+            "true_clipped_kwh": 43.16609333333334,
+            "estimated_clipped_kwh": 220.2370916604792,
+            "energy_error_kwh": 8.853549916357291,
+            "energy_error_pct": 410.2085332573046,
+            "mean_abs_daily_energy_error_kwh": 8.853549916357291
+          },
+          "daily_index": {
+            "qualified_days": 20,
+            "scored_days": 20,
+            "marked_minutes": 5640,
+            "clipped_minutes": 3905,
+            "scored_minutes": 5640,
+            "mae_w": 464.2848414954184,
+            "rmse_w": 660.8081850288039,
+            "true_clipped_kwh": 43.16609333333334,
+            "estimated_clipped_kwh": 36.63405525627834,
+            "energy_error_kwh": -0.3266019038527497,
+            "energy_error_pct": -15.132335526900416,
+            "mean_abs_daily_energy_error_kwh": 1.6305243514054866
+          }
+        },
+        "train": {
+          "clear_sky": {
+            "qualified_days": 7,
+            "scored_days": 7,
+            "marked_minutes": 1974,
+            "clipped_minutes": 1620,
+            "scored_minutes": 1974,
+            "mae_w": 1788.4976724307949,
+            "rmse_w": 1887.3500531692207,
+            "true_clipped_kwh": 18.577308333333335,
+            "estimated_clipped_kwh": 76.71257323967454,
+            "energy_error_kwh": 8.305037843763031,
+            "energy_error_pct": 312.9369651578043,
+            "mean_abs_daily_energy_error_kwh": 8.305037843763031
+          },
+          "daily_index": {
+            "qualified_days": 7,
+            "scored_days": 7,
+            "marked_minutes": 1974,
+            "clipped_minutes": 1620,
+            "scored_minutes": 1974,
+            "mae_w": 508.88483027549165,
+            "rmse_w": 709.9578486131528,
+            "true_clipped_kwh": 18.577308333333335,
+            "estimated_clipped_kwh": 9.350038186820756,
+            "energy_error_kwh": -1.3181814495017967,
+            "energy_error_pct": -49.66957527402423,
+            "mean_abs_daily_energy_error_kwh": 1.7920624456601486
+          }
+        },
+        "validation": {
+          "clear_sky": {
+            "qualified_days": 11,
+            "scored_days": 11,
+            "marked_minutes": 3102,
+            "clipped_minutes": 1948,
+            "scored_minutes": 3102,
+            "mae_w": 1898.1230143738428,
+            "rmse_w": 2000.8180741655744,
+            "true_clipped_kwh": 22.834416666666666,
+            "estimated_clipped_kwh": 120.25817853290836,
+            "energy_error_kwh": 8.856705624203789,
+            "energy_error_pct": 426.6531669646696,
+            "mean_abs_daily_energy_error_kwh": 8.856705624203789
+          },
+          "daily_index": {
+            "qualified_days": 11,
+            "scored_days": 11,
+            "marked_minutes": 3102,
+            "clipped_minutes": 1948,
+            "scored_minutes": 3102,
+            "mae_w": 471.2763857479405,
+            "rmse_w": 674.3873240403395,
+            "true_clipped_kwh": 22.834416666666666,
+            "estimated_clipped_kwh": 26.323001096415133,
+            "energy_error_kwh": 0.3171440390680425,
+            "energy_error_pct": 15.277747098488616,
+            "mean_abs_daily_energy_error_kwh": 1.6041206102930923
+          }
+        },
+        "test": {
+          "clear_sky": {
+            "qualified_days": 2,
+            "scored_days": 2,
+            "marked_minutes": 564,
+            "clipped_minutes": 337,
+            "scored_minutes": 564,
+            "mae_w": 2288.507612187544,
+            "rmse_w": 2328.773367102201,
+            "true_clipped_kwh": 1.7543683333333333,
+            "estimated_clipped_kwh": 23.26633988789625,
+            "energy_error_kwh": 10.755985777281458,
+            "energy_error_pct": 1226.19470186684,
+            "mean_abs_daily_energy_error_kwh": 10.755985777281458
+          },
+          "daily_index": {
+            "qualified_days": 2,
+            "scored_days": 2,
+            "marked_minutes": 564,
+            "clipped_minutes": 337,
+            "scored_minutes": 564,
+            "mae_w": 269.73138737628983,
+            "rmse_w": 318.0308391336696,
+            "true_clipped_kwh": 1.7543683333333333,
+            "estimated_clipped_kwh": 0.9610159730424486,
+            "energy_error_kwh": -0.39667618014544237,
+            "energy_error_pct": -45.22153901304751,
+            "mean_abs_daily_energy_error_kwh": 1.2103615976323354
+          }
+        }
+      }
     }
   },
   "notes": {
@@ -334,6 +477,7 @@
     "energy": "部分日期及缺测仅累计实测覆盖分钟，不补齐。占比使用有估计的同一批日期。",
     "allday_cap": "10:00–14:00（不含 14:00）选日，再模拟当天原本不限发且 GHI ≥ 20 的有效白天。",
     "window_cap": "t0 是各离网训练限发日首个白天 SOC ≥ 95% 的当地时刻中位数。仅在 [t0, 16:00) 负载封顶，窗口内实测必须完整且 SOC < 95%。用全天未截断、SOC < 95%、GHI ≥ 20 的有效白天光伏估 k_day。",
-    "fake_errors": "仅给被截断分钟打分，能量损失取非负功率差。汇总行的能量误差为日均有符号误差，百分比为总误差除以同批日期真实截断总能量。"
+    "window_faithful": "沿用 window_cap 的封顶与选日，但整窗标为限发，只用窗外的SOC < 95%、GHI ≥ 20 的有效白天光伏估 k_day。还原功率为观测加非负估计损失，在整窗评估。",
+    "fake_errors": "旧设计仅给实际截断的分钟打分，整窗设计给窗口内所有分钟打分。损失取非负功率差。汇总报告日均有符号误差、日均绝对误差，以及总误差除以同批日期真实截断总能量的百分比。"
   }
 }

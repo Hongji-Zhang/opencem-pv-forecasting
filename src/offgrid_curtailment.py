@@ -32,7 +32,8 @@ MIN_GHI = 20
 MIN_FREE_MINUTES = 60
 W_MIN_PER_KWH = 60_000
 METHODS = ("clear_sky", "daily_index")
-FAKE_DESIGNS = ("allday_cap", "window_cap")
+WINDOW_DESIGNS = ("window_cap", "window_faithful")
+FAKE_DESIGNS = ("allday_cap", *WINDOW_DESIGNS)
 WINDOW_END_MINUTE = 16 * 60
 
 
@@ -211,9 +212,9 @@ def fake_curtailment_day(
     """用连续不限发的窗口筛日，再按设计决定哪些分钟可以截断。"""
     if design == "allday_cap":
         start, end = 10 * 60, 14 * 60
-    elif design == "window_cap":
+    elif design in WINDOW_DESIGNS:
         if window_start_minute is None or window_start_minute >= WINDOW_END_MINUTE:
-            raise ValueError("window_cap 需要早于 16:00 的虚拟限发开始时刻")
+            raise ValueError(f"{design} 需要早于 16:00 的虚拟限发开始时刻")
         start, end = window_start_minute, WINDOW_END_MINUTE
     else:
         raise ValueError(f"未知的假装限发设计：{design}")
@@ -247,24 +248,32 @@ def fake_curtailment_day(
     case = day.loc[cap_active | valid_for_k, ["pv1power", "outsumw", "envelope_w"]].copy()
     cap = case["outsumw"].where(cap_active.loc[case.index], np.inf)
     case["observed_w"], case["clipped"] = clip_pv(case["pv1power"], cap)
-    case["used_for_k"] = valid_for_k.loc[case.index] & ~case["clipped"]
+    # 真实限发按 SOC 标记，不知道哪些分钟真的损失了电量。整窗设计模拟这种情况。
+    case["marked_curtailed"] = (
+        in_window.loc[case.index] if design == "window_faithful" else case["clipped"]
+    )
+    case["used_for_k"] = valid_for_k.loc[case.index] & ~case["marked_curtailed"]
     uncut = case.loc[case["used_for_k"]]
     k = daily_clear_sky_index(uncut["observed_w"], uncut["envelope_w"])
     case["clear_sky"] = case["envelope_w"]
     case["daily_index"] = k * case["envelope_w"]
+    if design == "window_faithful":
+        # 还原功率 = 已发功率 + 非负的估计损失，所以不会低于观测值。
+        for method in METHODS:
+            case[method] = case[method].clip(lower=case["observed_w"])
     return case, k
 
 
 def fake_day_scores(case: pd.DataFrame, method: str, k: float) -> dict:
-    """只在被截掉的分钟比较功率和损失，不让未截断的分钟稀释误差。"""
-    hidden = case.loc[case["clipped"]]
-    clipped_minutes = len(hidden)
-    scored = hidden[method].notna().sum()
-    error = hidden[method] - hidden["pv1power"]
-    true_loss = lost_energy_kwh(hidden["pv1power"], hidden["observed_w"])
-    estimate = lost_energy_kwh(hidden[method], hidden["observed_w"])
+    """在标为限发的分钟比较功率和损失，另记实际被截断的分钟数。"""
+    marked = case.loc[case["marked_curtailed"]]
+    scored = marked[method].notna().sum()
+    error = marked[method] - marked["pv1power"]
+    true_loss = lost_energy_kwh(marked["pv1power"], marked["observed_w"])
+    estimate = lost_energy_kwh(marked[method], marked["observed_w"])
     return {
-        "clipped_minutes": clipped_minutes,
+        "marked_minutes": len(marked),
+        "clipped_minutes": int(marked["clipped"].sum()),
         "scored_minutes": int(scored),
         "uncut_minutes_for_k": int(case["used_for_k"].sum()),
         "k_day": k,
@@ -273,7 +282,7 @@ def fake_day_scores(case: pd.DataFrame, method: str, k: float) -> dict:
         "true_clipped_kwh": true_loss,
         "estimated_clipped_kwh": estimate if scored else np.nan,
         "energy_error_kwh": estimate - true_loss if scored else np.nan,
-        "energy_error_pct": 100 * (estimate - true_loss) / true_loss if scored else np.nan,
+        "energy_error_pct": 100 * (estimate - true_loss) / true_loss if scored and true_loss > 0 else np.nan,
     }
 
 
@@ -284,6 +293,7 @@ def fake_group_scores(rows: pd.DataFrame) -> dict:
     summary = {
         "qualified_days": len(rows),
         "scored_days": len(valid),
+        "marked_minutes": int(rows["marked_minutes"].sum()),
         "clipped_minutes": int(rows["clipped_minutes"].sum()),
         "scored_minutes": minutes,
     }
@@ -298,7 +308,7 @@ def fake_group_scores(rows: pd.DataFrame) -> dict:
         "true_clipped_kwh": true_total,
         "estimated_clipped_kwh": valid["estimated_clipped_kwh"].sum(),
         "energy_error_kwh": valid["energy_error_kwh"].mean(),
-        "energy_error_pct": 100 * valid["energy_error_kwh"].sum() / true_total,
+        "energy_error_pct": 100 * valid["energy_error_kwh"].sum() / true_total if true_total > 0 else None,
         "mean_abs_daily_energy_error_kwh": valid["energy_error_kwh"].abs().mean(),
     }
 
@@ -306,7 +316,7 @@ def fake_group_scores(rows: pd.DataFrame) -> dict:
 def evaluate_fake_curtailment(
     offgrid: pd.DataFrame, window_start_minute: float
 ) -> tuple[pd.DataFrame, dict, dict]:
-    """分设计输出逐日和汇总评分，只保留窗口设计的作图数据。"""
+    """分设计输出逐日和汇总评分，只保留整窗设计的作图数据。"""
     daily_rows = []
     examples = {}
     for date, day in offgrid.groupby(offgrid.index.normalize()):
@@ -316,7 +326,7 @@ def evaluate_fake_curtailment(
             if fake is None:
                 continue
             case, k = fake
-            if design == "window_cap" and np.isfinite(k) and case["clipped"].any():
+            if design == "window_faithful" and np.isfinite(k):
                 examples[date_label] = case
             for method in METHODS:
                 daily_rows.append({
@@ -326,7 +336,7 @@ def evaluate_fake_curtailment(
                 })
     columns = [
         "scope", "design", "split", "date", "method", "qualified_days", "scored_days",
-        "clipped_minutes", "scored_minutes", "uncut_minutes_for_k", "k_day",
+        "marked_minutes", "clipped_minutes", "scored_minutes", "uncut_minutes_for_k", "k_day",
         "mae_w", "rmse_w", "true_clipped_kwh", "estimated_clipped_kwh",
         "energy_error_kwh", "energy_error_pct", "mean_abs_daily_energy_error_kwh",
     ]
@@ -456,10 +466,11 @@ def plot_example_days(offgrid: pd.DataFrame, daily: pd.DataFrame) -> None:
 
 def plot_fake_example(examples: dict, window_start_minute: float) -> None:
     fig, ax = plt.subplots(figsize=(11, 4.9), layout="constrained")
+    title = "Simulated PV curtailment (window_faithful)"
     if not examples:
         ax.text(0.5, 0.5, "No eligible day with both estimates", ha="center",
                 transform=ax.transAxes)
-        ax.set_title("Simulated PV curtailment (window_cap)")
+        ax.set_title(title)
     else:
         # 选被截能量最接近中位数的日期，而不是选还原效果最好的日期。
         energy = pd.Series({
@@ -469,21 +480,21 @@ def plot_fake_example(examples: dict, window_start_minute: float) -> None:
         date = (energy - energy.median()).abs().idxmin()
         case = examples[date].asfreq("min")
         x = local_hour(case.index)
-        clipped = case["clipped"].eq(True)
+        marked = case["marked_curtailed"].eq(True)
         start_hour = window_start_minute / 60
         end_hour = WINDOW_END_MINUTE / 60
-        window_label = (f"Cap window {format_local_minute(window_start_minute)}–"
+        window_label = (f"Marked window {format_local_minute(window_start_minute)}–"
                         f"{format_local_minute(WINDOW_END_MINUTE)}")
         ax.axvspan(start_hour, end_hour, color="#94509a", alpha=0.08, label=window_label)
         ax.plot(x, case["pv1power"], label="True measured PV", color="#222222", linewidth=1.8)
-        ax.plot(x, case["outsumw"].where((x >= start_hour) & (x < end_hour)),
+        ax.plot(x, case["outsumw"].where(marked),
                 label="Virtual cap (load)", color="#94509a", linestyle=":")
-        ax.plot(x, case["observed_w"], label="Capped observation", color="#0072b2")
-        ax.plot(x, case["clear_sky"].where(clipped), label="Clear-sky reconstruction",
+        ax.plot(x, case["observed_w"], label="Simulated observation", color="#0072b2")
+        ax.plot(x, case["clear_sky"].where(marked), label="Clear-sky reconstruction",
                 color="#d55e00", linestyle="--", marker=".", markersize=1.5)
-        ax.plot(x, case["daily_index"].where(clipped), label="Retrospective reconstruction",
+        ax.plot(x, case["daily_index"].where(marked), label="Retrospective reconstruction",
                 color="#009e73", marker=".", markersize=1.5)
-        ax.set_title(f"Simulated PV curtailment (window_cap) · {date} · original SOC < 95%")
+        ax.set_title(f"{title} · {date}")
         ax.legend(loc="upper left", fontsize=8)
     ax.set(xlabel="Local time (h, Asia/Shanghai)", ylabel="Power (W)", ylim=(0, None))
     ax.grid(axis="y", alpha=0.25)
@@ -519,11 +530,14 @@ def main() -> None:
         "lost_energy": energy,
         "fake_curtailment": {
             "allday_cap": {"by_split": fake_scores["allday_cap"]},
-            "window_cap": {
-                "t0_local": t0_local,
-                "end_local": format_local_minute(WINDOW_END_MINUTE),
-                "timezone": config.TIMEZONE,
-                "by_split": fake_scores["window_cap"],
+            **{
+                design: {
+                    "t0_local": t0_local,
+                    "end_local": format_local_minute(WINDOW_END_MINUTE),
+                    "timezone": config.TIMEZONE,
+                    "by_split": fake_scores[design],
+                }
+                for design in WINDOW_DESIGNS
             },
         },
         "notes": {
@@ -535,8 +549,12 @@ def main() -> None:
             "window_cap": "t0 是各离网训练限发日首个白天 SOC ≥ 95% 的当地时刻中位数。"
                           "仅在 [t0, 16:00) 负载封顶，窗口内实测必须完整且 SOC < 95%。"
                           "用全天未截断、SOC < 95%、GHI ≥ 20 的有效白天光伏估 k_day。",
-            "fake_errors": "仅给被截断分钟打分，能量损失取非负功率差。汇总行的能量误差为"
-                           "日均有符号误差，百分比为总误差除以同批日期真实截断总能量。",
+            "window_faithful": "沿用 window_cap 的封顶与选日，但整窗标为限发，只用窗外的"
+                               "SOC < 95%、GHI ≥ 20 的有效白天光伏估 k_day。"
+                               "还原功率为观测加非负估计损失，在整窗评估。",
+            "fake_errors": "旧设计仅给实际截断的分钟打分，整窗设计给窗口内所有分钟打分。"
+                           "损失取非负功率差。汇总报告日均有符号误差、日均绝对误差，"
+                           "以及总误差除以同批日期真实截断总能量的百分比。",
         },
     }
     stats.to_csv(OUT_DIR / "curtailment_stats.csv", index=False)
@@ -564,8 +582,9 @@ def main() -> None:
           "当日指数是事后回顾性估计，不能用于预测。")
     results = fake.loc[fake["scope"].eq("summary"),
                        ["design", "split", "method", "qualified_days", "scored_days", "mae_w",
-                        "energy_error_kwh", "energy_error_pct"]]
-    print("假装限发验证（能量误差为日均值，百分比按截断总能量计算）：")
+                        "rmse_w", "energy_error_kwh", "energy_error_pct",
+                        "mean_abs_daily_energy_error_kwh"]]
+    print("假装限发验证（能量误差和绝对误差为日均值，百分比按截断总能量计算）：")
     print(results.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
     print(f"已保存到 {OUT_DIR}")
 
