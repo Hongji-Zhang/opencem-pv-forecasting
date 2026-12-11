@@ -1,0 +1,53 @@
+library versions: pandas=3.1.1, numpy=2.5.5, pvlib=0.16.1, SQLite=3.45.3
+pvlib package: /Users/zj/Desktop/时序预测/.venv/lib/python3.13/site-packages/pvlib/__init__.py
+altitude=82.0 m; training a=2.980154873; n=9066
+test holds 32461 complete minutes, 9136 full daylight; missing fitted k_d days in test=0
+test retrospectively lost (uncapped, 1min): 6.501037 kWh/d
+2026-06-23: k_d=0.463202; lost=5.971185; measured=5.062159
+test contains 6492 valid five-minute bins
+1827 five-minute bins active (daylight/full)
+Primary: (available minus observed PV), 5min SOC/daylight: 4.538528 kWh/d, sum=104.386142, n=23, min=0.0000, max=7.7912
+Sensitivity: (available minus base load), 5min SOC/daylight: 4.475127 kWh/d
+Sensitivity: average 1min surplus, then apply 5min cap (PV): 4.546161 kWh/d
+Sensitivity: average 1min surplus, then apply 5min cap (load): 4.487229 kWh/d
+Sensitivity: cap and integrate at 1min (PV): 4.542158 kWh/d
+Sensitivity: re-fit k_d at 5min (PV): 4.624020 kWh/d
+Sensitivity: re-fit k_d at 5min (load): 4.560608 kWh/d
+Sensitivity to a common 3-hour complete-PV history:
+   end history at target minus 0min: n=1757 active, reactive 750W gross=4.774457 kWh/d
+   surplus from PV: 4.351722 kWh/d
+   surplus from load: 4.289951 kWh/d
+   end history at target minus 5min: n=1756 active, reactive 750W gross=4.771739 kWh/d
+   surplus from PV: 4.348518 kWh/d
+   surplus from load: 4.286838 kWh/d
+   end history at target minus 15min: n=1757 active, reactive 750W gross=4.774457 kWh/d
+   surplus from PV: 4.353087 kWh/d
+   surplus from load: 4.291739 kWh/d
+   end history at target minus 30min: n=1760 active, reactive 750W gross=4.782609 kWh/d
+   surplus from PV: 4.366266 kWh/d
+   surplus from load: 4.305310 kWh/d
+   end history at target minus 60min: n=1766 active, reactive 750W gross=4.798913 kWh/d
+   surplus from PV: 4.392939 kWh/d
+   surplus from load: 4.332667 kWh/d
+Sensitivity to excluding dim minutes from the daily weather coefficient:
+floor=20 W/m²: June 23 k_d=0.476248, lost=6.163364
+   surplus from PV: 4.548338 kWh/d
+   surplus from load: 4.485051 kWh/d
+floor=25 W/m²: June 23 k_d=0.491475, lost=6.387769
+   surplus from PV: 4.556961 kWh/d
+   surplus from load: 4.493648 kWh/d
+floor=50 W/m²: June 23 k_d=0.503466, lost=6.564485
+   surplus from PV: 4.578994 kWh/d
+   surplus from load: 4.515512 kWh/d
+floor=75 W/m²: June 23 k_d=0.464774, lost=5.994334
+   surplus from PV: 4.560636 kWh/d
+   surplus from load: 4.496868 kWh/d
+floor=100 W/m²: June 23 k_d=0.434007, lost=5.541421
+   surplus from PV: 4.559973 kWh/d
+   surplus from load: 4.495991 kWh/d
+floor=150 W/m²: June 23 k_d=0.412444, lost=5.224275
+   surplus from PV: 4.573993 kWh/d
+   surplus from load: 4.509204 kWh/d
+floor=200 W/m²: June 23 k_d=0.503466, lost=6.564485
+   surplus from PV: 4.628569 kWh/d
+   surplus from load: 4.565884 kWh/d
