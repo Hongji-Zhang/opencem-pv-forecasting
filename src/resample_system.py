@@ -8,27 +8,35 @@ from contextlib import closing
 
 import pandas as pd
 
-from config import DB_PATH, PROCESSED_DIR, TIMEZONE
+if __package__:
+    from .config import DB_PATH, PROCESSED_DIR, TIMEZONE
+else:
+    from config import DB_PATH, PROCESSED_DIR, TIMEZONE
 
 START_DATE = "2025-12-01"
 END_EXCLUSIVE = "2026-07-14"
 OUTPUT_PATH = PROCESSED_DIR / "inv1_system_1min.parquet"
 
 
-def load_system() -> pd.DataFrame:
+def load_system(
+    inverter: int = 1,
+    *,
+    start_date: str = START_DATE,
+    end_exclusive: str = END_EXCLUSIVE,
+) -> pd.DataFrame:
     """只读查询目标时段的原始读数。"""
     # 起止日期按深圳时间解释，再换算成数据库使用的 Unix 秒。
-    start_ts = pd.Timestamp(START_DATE, tz=TIMEZONE).timestamp()
-    end_ts = pd.Timestamp(END_EXCLUSIVE, tz=TIMEZONE).timestamp()
+    start_ts = pd.Timestamp(start_date, tz=TIMEZONE).timestamp()
+    end_ts = pd.Timestamp(end_exclusive, tz=TIMEZONE).timestamp()
     with closing(sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)) as conn:
         return pd.read_sql_query(
             """SELECT read_ts, pv1power, battsoc, battcurr, battchgpower,
                       battvolt, outsumw, gridpowerw_a
                FROM analog_measurements
-               WHERE inverter = 1 AND read_ts >= ? AND read_ts < ?
+               WHERE inverter = ? AND read_ts >= ? AND read_ts < ?
                ORDER BY read_ts""",
             conn,
-            params=(start_ts, end_ts),
+            params=(inverter, start_ts, end_ts),
         )
 
 

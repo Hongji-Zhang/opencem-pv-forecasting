@@ -20,6 +20,16 @@ SPLIT_RANGES = {
     "validation": ("2026-06-01", "2026-06-21"),
     "test": ("2026-06-21", "2026-07-14"),
 }
+INV2_SPLIT_RANGES = {
+    "train": ("2025-12-01", "2026-02-15"),
+    "validation": ("2026-02-15", "2026-03-01"),
+    "test": ("2026-03-01", "2026-04-01"),
+}
+
+
+def get_split_ranges(inverter: int) -> dict[str, tuple[str, str]]:
+    """按逆变器选择固定的实验日期，保留 1 号的原划分。"""
+    return {1: SPLIT_RANGES, 2: INV2_SPLIT_RANGES}[inverter]
 
 
 def aggregate_5min(minutes: pd.DataFrame) -> pd.DataFrame:
@@ -36,25 +46,26 @@ def aggregate_5min(minutes: pd.DataFrame) -> pd.DataFrame:
     return aggregated
 
 
-def assign_splits(times: pd.DatetimeIndex) -> pd.Series:
+def assign_splits(times: pd.DatetimeIndex, inverter: int = 1) -> pd.Series:
     """按带时区的目标时刻划分，起始时间包含在内，结束时间排除。"""
     splits = pd.Series(pd.NA, index=times, dtype="string", name="split")
-    for split, (start, end) in SPLIT_RANGES.items():
+    for split, (start, end) in get_split_ranges(inverter).items():
         start_time = pd.Timestamp(start, tz=config.TIMEZONE)
         end_time = pd.Timestamp(end, tz=config.TIMEZONE)
         splits.loc[(times >= start_time) & (times < end_time)] = split
     return splits
 
 
-def build_dataset(minutes: pd.DataFrame) -> pd.DataFrame:
+def build_dataset(minutes: pd.DataFrame, inverter: int = 1) -> pd.DataFrame:
     """返回完整时间网格上的 5 分钟数据及目标时刻的评估分组。"""
-    start = pd.Timestamp(SPLIT_RANGES["train"][0], tz=config.TIMEZONE)
-    end = pd.Timestamp(SPLIT_RANGES["test"][1], tz=config.TIMEZONE)
+    split_ranges = get_split_ranges(inverter)
+    start = pd.Timestamp(split_ranges["train"][0], tz=config.TIMEZONE)
+    end = pd.Timestamp(split_ranges["test"][1], tz=config.TIMEZONE)
     minute_grid = pd.date_range(start, end, freq="1min", inclusive="left", name="time")
     # 保留缺测分钟的位置，让完整日期范围都留在评估里。
     minutes = minutes.tz_convert(config.TIMEZONE).reindex(minute_grid)
     dataset = aggregate_5min(minutes)
-    # 最后一个区间结束于 7 月 14 日 00:00，超出了目标时刻的测试日期。
+    # 最后一个区间的结束时刻已越过测试边界，不能算进测试集。
     dataset = dataset.loc[dataset.index < end].copy()
 
     solar = get_solarposition(dataset.index, config.SITE_LATITUDE, config.SITE_LONGITUDE)
@@ -64,7 +75,7 @@ def build_dataset(minutes: pd.DataFrame) -> pd.DataFrame:
     grid_off = pd.Timestamp(config.GRID_OFF_TIME, tz=config.TIMEZONE)
     dataset["regime"] = "grid"
     dataset.loc[dataset.index >= grid_off, "regime"] = "offgrid"
-    dataset["split"] = assign_splits(dataset.index)
+    dataset["split"] = assign_splits(dataset.index, inverter=inverter)
 
     # 目标区间的 SOC 只用于评估分组。SOC 不足四个有效分钟时分组留空。
     dataset["curtailment"] = pd.Series(pd.NA, index=dataset.index, dtype="string")
