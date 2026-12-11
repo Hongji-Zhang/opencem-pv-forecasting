@@ -36,7 +36,8 @@ CANDIDATES = {
     "none": (None,),
     "reactive": (250, 500, 750, 1000),
     "clearsky": GAMMAS,
-    "structured": GAMMAS,
+    "structured_v1": GAMMAS,
+    "structured_cens": GAMMAS,
     "oracle": (None,),
 }
 SURPLUS_COLUMNS = {
@@ -49,7 +50,13 @@ MAIN_PENALTY = 1.0
 SENSITIVITY_PENALTIES = (0.5, 1.0, 2.0)
 BOOTSTRAP_REPEATS = 2000
 BOOTSTRAP_SEED = 0
-CI_PAIRS = (("structured", "reactive"), ("structured", "clearsky"), ("reactive", "none"))
+STRUCTURED_AVAILABLE_COLUMNS = {"structured_v1": "a_hat", "structured_cens": "a_hat_cens"}
+POLICY_LABELS = {"structured_v1": "Structured v1", "structured_cens": "Structured cens"}
+CI_PAIRS = (
+    ("structured_v1", "reactive"), ("structured_v1", "clearsky"),
+    ("structured_cens", "reactive"), ("structured_cens", "clearsky"),
+    ("reactive", "none"),
+)
 METRICS = ["solar_kwh", "battery_kwh", "score_kwh"]
 
 
@@ -100,16 +107,21 @@ def load_case() -> tuple[pd.DataFrame, pd.Series]:
     predictions = pd.read_parquet(PREDICTIONS_PATH)
     prediction_columns = ["a_hat", "c_hat", "p_hat"]
     forecasts = predictions.loc[predictions["horizon"].eq(HORIZON)].set_index("target_time")
-    forecasts = forecasts[prediction_columns].tz_convert(config.TIMEZONE)
+    if "a_hat_cens" not in forecasts:
+        raise ValueError("预测文件缺少 a_hat_cens，请先运行 .venv/bin/python src/curtailment_aware.py")
+    forecasts = forecasts[prediction_columns + ["a_hat_cens"]].tz_convert(config.TIMEZONE)
     scope = data["regime"].eq("offgrid") & data["split"].isin(SPLITS) & data["is_day"]
     targets = data.loc[scope, ["split", "pv1power", "battsoc"]]
     frame = targets.join(decision_inputs(data, targets.index)).join(forecasts, validate="one_to_one")
     frame = add_surplus(frame.join(available_power_5min(), validate="one_to_one"))
-    # 缺实测或预测不能当成 0。只要一个策略或情景无法评分，就一起剔除该区间。
+    # 先按 v1 的规则筛选，再核对新策略也能用这些区间，避免因缺值悄悄换一批样本。
     required = ["pv1power", "battsoc", "soc_0", "load_0", "clearsky_available",
                 *prediction_columns, *SURPLUS_COLUMNS.values()]
     valid = np.isfinite(frame[required]).all(axis=1)
-    return frame.loc[valid], targets.groupby("split").size()
+    frame = frame.loc[valid]
+    if not np.isfinite(frame["a_hat_cens"]).all():
+        raise ValueError("原有 v1 回放区间缺少 a_hat_cens，无法在同一批样本上比较")
+    return frame, targets.groupby("split").size()
 
 
 def policy_power(
@@ -126,8 +138,9 @@ def policy_power(
     if policy == "clearsky":
         surplus_w = frame["clearsky_available"] - frame["load_0"]
         return np.where(frame["soc_0"].ge(SOC_LIMIT), np.clip(parameter * surplus_w, 0, MAX_LOAD_W), 0.0)
-    if policy == "structured":
-        surplus_w = (frame["a_hat"] - frame["c_hat"]).clip(lower=0)
+    if policy in STRUCTURED_AVAILABLE_COLUMNS:
+        available = frame[STRUCTURED_AVAILABLE_COLUMNS[policy]]
+        surplus_w = (available - frame["c_hat"]).clip(lower=0)
         return (parameter * frame["p_hat"] * surplus_w).clip(0, MAX_LOAD_W).to_numpy()
     raise ValueError(f"未知策略：{policy}")
 
@@ -227,17 +240,25 @@ def test_score_intervals(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def success_criteria(ci: pd.DataFrame) -> dict:
-    """两个预先规定的对照都必须有严格大于 0 的 95% CI 下界。"""
+    """每版都要求两个对照的 95% CI 下界严格大于 0，分开记录是否探索性。"""
     intervals = ci.set_index("comparison")
-    comparisons = {}
-    for comparator in ("reactive", "clearsky"):
-        name = f"structured - {comparator}"
-        lower = float(intervals.loc[name, "ci_low_kwh_per_day"])
-        comparisons[name] = {"ci_low_kwh_per_day": lower, "passed": lower > 0}
+    policies = {}
+    for policy in STRUCTURED_AVAILABLE_COLUMNS:
+        comparisons = {}
+        for comparator in ("reactive", "clearsky"):
+            name = f"{policy} - {comparator}"
+            lower = float(intervals.loc[name, "ci_low_kwh_per_day"])
+            comparisons[name] = {"ci_low_kwh_per_day": lower, "passed": lower > 0}
+        policies[policy] = {
+            "comparisons": comparisons,
+            "passed": all(row["passed"] for row in comparisons.values()),
+            "exploratory": policy == "structured_cens",
+        }
+    policies["structured_cens"]["note"] = "第 2 轮的修改是在看到第 1 轮测试集结果之后提出的，属于探索性结果。"
     return {
         "split": "test", "scenario": "daily_index", "lambda": MAIN_PENALTY,
         "rule": "Both paired 95% CI lower bounds must be strictly greater than 0 kWh/day.",
-        "comparisons": comparisons, "passed": all(row["passed"] for row in comparisons.values()),
+        "policies": policies,
     }
 
 
@@ -269,7 +290,7 @@ def plot_policy_comparison(daily: pd.DataFrame, output_path: Path) -> None:
     positions = np.arange(len(policies))
     bar_width = 0.33
 
-    fig = Figure(figsize=(8.5, 4.6), layout="constrained")
+    fig = Figure(figsize=(9.2, 4.6), layout="constrained")
     FigureCanvasAgg(fig)
     ax = fig.subplots()
     ax.axhline(
@@ -294,7 +315,7 @@ def plot_policy_comparison(daily: pd.DataFrame, output_path: Path) -> None:
         )
 
     ax.set_ylim(bottom=0, top=ax.get_ylim()[1] * 1.12)
-    ax.set_xticks(positions, [policy.capitalize() for policy in policies])
+    ax.set_xticks(positions, [POLICY_LABELS.get(policy, policy.capitalize()) for policy in policies])
     ax.set_xlabel("Scheduling policy")
     ax.set_ylabel("Mean daily energy (kWh/day)")
     ax.set_title(f"Test-set energy supply by policy (95% CI, {n_days} days)")
@@ -306,16 +327,16 @@ def plot_policy_comparison(daily: pd.DataFrame, output_path: Path) -> None:
 def plot_example_day(
     frame: pd.DataFrame, daily: pd.DataFrame, powers: dict[str, np.ndarray], output_path: Path
 ) -> str:
-    """画与得分差中位数最近的测试日，并返回日期。"""
+    """沿用 v1 选的示例日，在同一天画两版策略并返回日期。"""
     test = daily.loc[daily["split"] == "test"]
     scores = test.pivot(index="day", columns="policy", values="score_kwh").sort_index()
-    delta = scores["structured"] - scores["reactive"]
+    delta = scores["structured_v1"] - scores["reactive"]
     distance = (delta - delta.median()).abs()
     # 天数为偶数时，中间两天到中位数可等距，取时间较早的那天。
     day = distance.index[np.isclose(distance, distance.min(), rtol=0, atol=1e-12)][0]
 
     mask = ((frame["split"] == "test") & ((frame.index - dataset.INTERVAL).strftime("%Y-%m-%d") == day)).to_numpy()
-    policies = ["reactive", "clearsky", "structured"]
+    policies = ["reactive", "clearsky", "structured_v1", "structured_cens"]
     traces = frame.loc[mask, ["s_main", "battsoc"]].copy()
     for policy in policies:
         traces[policy] = powers[policy][mask]
@@ -336,15 +357,16 @@ def plot_example_day(
     for policy, color, style in [
         ("reactive", "#C05E2E", "--"),
         ("clearsky", "#7762A6", ":"),
-        ("structured", "#007D78", "-"),
+        ("structured_v1", "#526176", "-."),
+        ("structured_cens", "#007D78", "-"),
     ]:
         power_ax.step(
             power_trace.index, power_trace[policy], where="pre",
-            linewidth=1.6, color=color, linestyle=style, label=policy.capitalize(),
+            linewidth=1.6, color=color, linestyle=style, label=POLICY_LABELS.get(policy, policy.capitalize()),
         )
     power_ax.set_ylabel("Power (W)")
     power_ax.set_ylim(bottom=0)
-    power_ax.set_title(f"Median-gap test day: {day} (structured − reactive: {delta.loc[day]:+.2f} kWh)")
+    power_ax.set_title(f"Median-gap test day: {day} (v1 − reactive: {delta.loc[day]:+.2f} kWh)")
     power_ax.legend(frameon=False, ncols=2, loc="upper left")
     power_ax.grid(alpha=0.2)
 
@@ -385,11 +407,15 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, table in (("selection", selection), ("daily", daily), ("summary", summary), ("ci", ci)):
         table.to_csv(OUT_DIR / f"{name}.csv", index=False, float_format="%.9f")
-    (OUT_DIR / "success_criteria.json").write_text(json.dumps(criteria, indent=2) + "\n", encoding="utf-8")
+    (OUT_DIR / "success_criteria.json").write_text(
+        json.dumps(criteria, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     plot_policy_comparison(daily, OUT_DIR / "policy_comparison.png")
     example_day = plot_example_day(frame, daily, powers, OUT_DIR / "example_day.png")
     print(f"验证集参数：{selected}")
-    print(f"预设标准：{'通过' if criteria['passed'] else '未通过'}。示例日：{example_day}。")
+    for policy, result in criteria["policies"].items():
+        print(f"{policy}：{'通过' if result['passed'] else '未通过'}。")
+    print(f"示例日：{example_day}。")
     print(f"已保存到 {OUT_DIR.relative_to(config.ROOT)}。")
 
 

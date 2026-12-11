@@ -9,9 +9,14 @@ import pytest
 
 from src.config import TIMEZONE
 from src.curtailment_aware import (
+    add_censor_context,
     add_state_features,
+    augment_censored_training,
     combine_predictions,
     fit_curtailment_offset,
+    free_ratio_history,
+    make_censor_aware_features,
+    make_censored_eval_features,
     make_masked_features,
     predict_recent_output,
 )
@@ -171,3 +176,125 @@ def test_future_soc_does_not_affect_model_features(data: pd.DataFrame, horizon: 
         before.loc[target_time, classifier_features], after.loc[target_time, classifier_features],
         check_exact=True,
     )
+
+
+@pytest.fixture
+def censor_data(data: pd.DataFrame) -> pd.DataFrame:
+    # 补够 36 步历史，并给第一条测试目标加一笔昨日同时刻的读数。
+    times = pd.date_range(data.index[0], periods=48, freq=INTERVAL)
+    extended = data.reindex(times, method="ffill")
+    extended["pv1power"] = 100.0 + np.arange(len(times))
+    yesterday = times[-5] - pd.Timedelta(days=1)
+    extended.loc[yesterday] = extended.iloc[0]
+    extended.loc[yesterday, "pv1power"] = 75.0
+    return extended.sort_index()
+
+
+def make_censor_test_inputs(data: pd.DataFrame, cs_target: pd.Series, horizon: int):
+    table = add_state_features(make_features(data, horizon), data, horizon)
+    table["cs_target"] = cs_target
+    table = add_censor_context(table, data, cs_target, horizon)
+    return table, free_ratio_history(data, cs_target, horizon, a=0.5)
+
+
+def test_censor_aware_features_use_only_eligible_past_readings(censor_data: pd.DataFrame) -> None:
+    horizon = 3
+    target = censor_data.index[-5]
+    prediction = target - horizon * INTERVAL
+    oldest = prediction - 36 * INTERVAL
+    recently_limited = (censor_data.index > oldest) & (censor_data.index < prediction)
+    yesterday = target - pd.Timedelta(days=1)
+    censor_data.loc[recently_limited | (censor_data.index == yesterday), ["battsoc", "curtailment"]] = [
+        95.0, "curtailed",
+    ]
+    cs_target = pd.Series(400.0, index=censor_data.index)
+    cs_target.loc[[oldest, target]] = [20.0, 600.0]
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    features = make_censor_aware_features(table.loc[[target]], ratios.loc[[target]]).loc[target]
+
+    assert features["lag_0"] == censor_data.at[prediction, "pv1power"]
+    assert features[LAG_COLUMNS[1:]].isna().all()
+    assert pd.isna(features["yesterday"])
+    assert features["n_curtailed_lags"] == 11
+    assert features["cs_now"] == 400.0
+    assert features["cs_target"] == 600.0
+    # 当前观测虽然不限发，比值仍只回看严格早于预测时刻的 1 到 36 步。
+    assert features["steps_since_free"] == 36
+    assert features["last_free_ratio"] == pytest.approx(censor_data.at[oldest, "pv1power"] / 10.0)
+
+    cs_target.loc[oldest] = 19.9
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    features = make_censor_aware_features(table.loc[[target]], ratios.loc[[target]]).loc[target]
+    # 低于 20 的观测不用，37 步前也不在窗口内。
+    assert features["steps_since_free"] == 37
+    assert pd.isna(features["last_free_ratio"])
+
+
+def test_censored_augmentation_keeps_labels_and_recalculates_history(censor_data: pd.DataFrame) -> None:
+    horizon = 3
+    targets = censor_data.index[[-5, -1]]
+    predictions = targets - horizon * INTERVAL
+    # 种子 0 的前两条副本遮 11 步和 8 步。实际限发里各放一笔在遮罩内、一笔在外。
+    for prediction, already_censored in zip(predictions, ((1, 11), (2, 8))):
+        limited = [prediction - lag * INTERVAL for lag in already_censored]
+        censor_data.loc[limited, ["battsoc", "curtailment"]] = [95.0, "curtailed"]
+    censor_data["split"] = "train"
+    cs_target = pd.Series(400.0, index=censor_data.index)
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    training = table.loc[targets]
+    history = ratios.loc[targets]
+    x, y = augment_censored_training(training, history)
+
+    assert len(x) == len(y) == 2 * len(training)
+    np.testing.assert_array_equal(y, np.tile(training["actual"].to_numpy(), 2))
+    clean = make_censor_aware_features(training, history).reset_index(drop=True)
+    pd.testing.assert_frame_equal(x.iloc[:len(training)].reset_index(drop=True), clean, check_exact=True)
+
+    for index, (depth, prediction) in enumerate(zip((11, 8), predictions)):
+        copy = x.iloc[len(training) + index]
+        assert copy[LAG_COLUMNS[:depth]].isna().all()
+        # 刚在遮罩外的 lag 也已经实际限发，不可作为最近不限发点。
+        assert copy["n_curtailed_lags"] == depth + 1
+        assert copy["steps_since_free"] == depth + 1
+        free_time = prediction - (depth + 1) * INTERVAL
+        assert copy["last_free_ratio"] == pytest.approx(censor_data.at[free_time, "pv1power"] / 200.0)
+
+    assert x.iloc[len(training)]["yesterday"] == 75.0
+
+
+def test_censored_evaluation_masks_history_but_never_changes_targets(censor_data: pd.DataFrame) -> None:
+    horizon = 3
+    target = censor_data.index[-5]
+    prediction = target - horizon * INTERVAL
+    cs_target = pd.Series(400.0, index=censor_data.index)
+    table, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    row = table.loc[[target]].copy()
+    original = row.copy()
+    features = make_censored_eval_features(row, ratios.loc[[target]])
+
+    assert original.at[target, "yesterday"] == 75.0
+    assert original.loc[target, LAG_COLUMNS].notna().all()
+    for candidate in ("A_plain", "A_masked", "A_censor_aware"):
+        assert features[candidate].loc[target, LAG_COLUMNS + ["yesterday"]].isna().all()
+        assert "actual" not in features[candidate]
+    assert pd.isna(features["A_masked"].at[target, "last_free_lag"])
+    assert features["A_masked"].at[target, "n_curtailed_lags"] == 12
+    assert features["A_censor_aware"].at[target, "n_curtailed_lags"] == 12
+    assert features["A_censor_aware"].at[target, "steps_since_free"] == 12
+    free_time = prediction - 12 * INTERVAL
+    assert features["A_censor_aware"].at[target, "last_free_ratio"] == pytest.approx(
+        censor_data.at[free_time, "pv1power"] / 200.0,
+    )
+    pd.testing.assert_frame_equal(row, original, check_exact=True)
+
+    # 预测发出后即使出现新功率或状态，也只能影响目标值和评估分组，不能反改输入。
+    censor_data.loc[censor_data.index > prediction, ["pv1power", "battsoc", "curtailment"]] = [
+        999.0, 100.0, "curtailed",
+    ]
+    changed, ratios = make_censor_test_inputs(censor_data, cs_target, horizon)
+    changed_row = changed.loc[[target]].copy()
+    changed_features = make_censored_eval_features(changed_row, ratios.loc[[target]])
+    assert changed_row.at[target, "actual"] == 999.0 != original.at[target, "actual"]
+    assert changed_row.at[target, "curtailment"] == "curtailed"
+    for candidate in features:
+        pd.testing.assert_frame_equal(features[candidate], changed_features[candidate], check_exact=True)

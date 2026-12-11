@@ -14,6 +14,7 @@ from src.surplus_scheduling import (
     energy_account,
     policy_power,
     select_parameters,
+    success_criteria,
 )
 
 
@@ -24,6 +25,7 @@ def policy_frame() -> pd.DataFrame:
         "load_0": [500.0, 500.0, 600.0, 400.0],
         "clearsky_available": [1500.0, 3000.0, 600.0, 200.0],
         "a_hat": [800.0, 900.0, 3200.0, 300.0],
+        "a_hat_cens": [1500.0, 580.0, 5500.0, 400.0],
         "c_hat": [300.0, 500.0, 300.0, 400.0],
         "p_hat": [0.5, 0.25, 1.0, 1.0],
         "s_main": [300.0, 0.0, 1430.0, 20.0],
@@ -64,7 +66,8 @@ def test_policy_formulas_and_power_limits(policy_frame: pd.DataFrame) -> None:
     np.testing.assert_array_equal(policy_power(policy_frame, "reactive", 500), [0, 500, 500, 500])
     # 晴空策略受预测时刻 SOC 限制，结构化策略只用预测的限发概率和余量。
     np.testing.assert_array_equal(policy_power(policy_frame, "clearsky", 0.5), [0, 1000, 0, 0])
-    np.testing.assert_array_equal(policy_power(policy_frame, "structured", 0.5), [125, 50, 1000, 0])
+    np.testing.assert_array_equal(policy_power(policy_frame, "structured_v1", 0.5), [125, 50, 1000, 0])
+    np.testing.assert_array_equal(policy_power(policy_frame, "structured_cens", 0.5), [300, 10, 1000, 0])
 
 
 @pytest.mark.parametrize("penalty", [0.5, 1.0, 2.0])
@@ -77,7 +80,10 @@ def test_oracle_uses_no_battery_and_bounds_every_policy(
     _, battery, oracle_score = energy_account(oracle, surplus, penalty=penalty)
     assert np.all(battery == 0.0)
 
-    for policy, parameter in (("none", None), ("reactive", 500), ("clearsky", 0.5), ("structured", 0.5)):
+    for policy, parameter in (
+        ("none", None), ("reactive", 500), ("clearsky", 0.5),
+        ("structured_v1", 0.5), ("structured_cens", 0.5),
+    ):
         load = policy_power(policy_frame, policy, parameter)
         _, _, score = energy_account(load, surplus, penalty=penalty)
         assert np.all(score <= oracle_score)
@@ -121,6 +127,7 @@ def test_parameter_selection_uses_only_validation() -> None:
         "load_0": 0.0,
         "clearsky_available": 1000.0,
         "a_hat": 1000.0,
+        "a_hat_cens": 500.0,
         "c_hat": 0.0,
         "p_hat": 1.0,
         "s_main": [250.0] * 2 + [1000.0] * 4,
@@ -128,10 +135,27 @@ def test_parameter_selection_uses_only_validation() -> None:
     chosen, selection = select_parameters(frame)
     # 验证集刚好能供给 250 W。若把测试也混入，原表反而会选到 1000 W。
     assert chosen["reactive"] == 250
-    assert chosen["clearsky"] == chosen["structured"] == 0.25
+    assert chosen["clearsky"] == chosen["structured_v1"] == 0.25
+    assert chosen["structured_cens"] == 0.5
 
     changed = frame.copy()
     changed.loc[changed["split"] == "test", "s_main"] = 0.0
     changed_chosen, changed_selection = select_parameters(changed)
     assert changed_chosen == chosen
     pd.testing.assert_frame_equal(changed_selection, selection, check_exact=True)
+
+
+def test_success_criteria_keep_same_rule_and_mark_second_round_exploratory() -> None:
+    ci = pd.DataFrame({
+        "comparison": [
+            "structured_v1 - reactive", "structured_v1 - clearsky",
+            "structured_cens - reactive", "structured_cens - clearsky",
+        ],
+        "ci_low_kwh_per_day": [0.1, 0.0, 0.1, 0.2],
+    })
+    policies = success_criteria(ci)["policies"]
+    assert not policies["structured_v1"]["passed"]
+    assert not policies["structured_v1"]["exploratory"]
+    assert policies["structured_cens"]["passed"]
+    assert policies["structured_cens"]["exploratory"]
+    assert "看到第 1 轮测试集结果之后" in policies["structured_cens"]["note"]
