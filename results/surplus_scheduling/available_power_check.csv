@@ -1,0 +1,3 @@
+split,horizon,curtailment,n_predictions,a_hat_median_w,a_hat_cens_median_w,n_paired,a_hat_cens_paired_median_w,pr25_available_paired_median_w
+test,1,curtailed,1782,111.214079780,329.201756478,1782,329.201756478,1056.190234668
+test,1,free,1585,397.723346872,430.145261892,1585,430.145261892,420.345738213

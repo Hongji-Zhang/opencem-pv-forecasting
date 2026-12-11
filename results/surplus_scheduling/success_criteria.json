@@ -1,0 +1,37 @@
+{
+  "split": "test",
+  "scenario": "daily_index",
+  "lambda": 1.0,
+  "rule": "Both paired 95% CI lower bounds must be strictly greater than 0 kWh/day.",
+  "policies": {
+    "structured_v1": {
+      "comparisons": {
+        "structured_v1 - reactive": {
+          "ci_low_kwh_per_day": -3.1673203980527544,
+          "passed": false
+        },
+        "structured_v1 - clearsky": {
+          "ci_low_kwh_per_day": -4.652815667891261,
+          "passed": false
+        }
+      },
+      "passed": false,
+      "exploratory": false
+    },
+    "structured_cens": {
+      "comparisons": {
+        "structured_cens - reactive": {
+          "ci_low_kwh_per_day": -0.5486184203021197,
+          "passed": false
+        },
+        "structured_cens - clearsky": {
+          "ci_low_kwh_per_day": -2.013137936567491,
+          "passed": false
+        }
+      },
+      "passed": false,
+      "exploratory": true,
+      "note": "第 2、3 轮的修改是在看到前一轮测试集结果之后提出的，属于探索性结果。"
+    }
+  }
+}
