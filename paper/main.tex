@@ -42,6 +42,7 @@ The measurement is then a \emph{censored} observation of the available power, an
 
 Curtailed measurements are a known problem.
 For wind, censored regression after a power-curve transformation improves probabilistic forecasts~\cite{messner2014}, and missing wind-farm data are missing-not-at-random and harm forecasts if simply dropped~\cite{tawn2020}.
+For an off-grid single-turbine wind-to-hydrogen system, a censored likelihood that treats curtailed records as lower bounds improves probabilistic available-power forecasts, but loses calibration when the curtailment and the future available power share unobserved drivers~\cite{pan2026}.
 For PV, model-based irradiance estimators can reconstruct the maximum power during curtailment~\cite{scolari2018}, a power-to-irradiance ratio has been used to forecast a curtailed utility-scale plant~\cite{bui2022}, and learning from curtailed telemetry causes under-prediction at high power~\cite{herzberg2022}.
 A classifier followed by a regressor has been used to estimate PV power curtailed by voltage control~\cite{verhoeven2022}.
 For a grid-connected prosumer with a battery, control-state effects have been separated from weather effects in a rolling-origin benchmark~\cite{filsoch2026}.
@@ -220,6 +221,8 @@ The comparison is not fully controlled, because the variants differ in features 
 During \emph{real} curtailment, the median of $\hat A_{\mathrm{cens}}$ is \SI{329}{W}, against \SI{1056}{W} for the reconstruction of Section~\ref{sec:diag}; on uncurtailed samples the two agree (\SI{430}{W} vs.\ \SI{420}{W}).
 Both are estimates, so this gap does not measure the bias.
 It is, however, consistent with selection: the battery fills on sunny days, whereas uncurtailed training samples over-represent mornings and cloudy days, so the censoring is plausibly missing-not-at-random~\cite{little2019,tawn2020}.
+A wind study reports the same failure mode for informative censoring~\cite{pan2026}.
+Curtailed records could in principle add lower-bound information, but here the bound is the load (about \SI{150}{W}) and therefore weak.
 
 \subsection{Illustrative flexible-load replay}
 \begin{figure}[t]
