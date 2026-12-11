@@ -1,0 +1,101 @@
+{
+  "a_w_per_w_m2": 2.981752109063212,
+  "offgrid_daylight": {
+    "daylight_minutes": 46253,
+    "soc_full_known_minutes": 44822,
+    "soc_full_curtailed_minutes": 16515,
+    "soc_full_share": 0.3684574539288742,
+    "soc_full_curtailed_mean_pv_w": 122.1794873347462,
+    "soc_full_curtailed_mean_load_w": 153.05891008174387,
+    "soc_full_free_mean_pv_w": 626.3221935681399,
+    "soc_full_free_mean_load_w": 187.78474111232794,
+    "soc_full_flat_known_minutes": 44822,
+    "soc_full_flat_curtailed_minutes": 16292,
+    "soc_full_flat_share": 0.36348221855338897,
+    "soc_full_flat_curtailed_mean_pv_w": 116.52098166789426,
+    "soc_full_flat_curtailed_mean_load_w": 153.17419183239215,
+    "soc_full_flat_free_mean_pv_w": 625.6129244070569,
+    "soc_full_flat_free_mean_load_w": 187.44748101413714
+  },
+  "offgrid_08_to_17_check": {
+    "minutes": 33254,
+    "soc_known_minutes": 32467,
+    "soc_full_minutes": 12931,
+    "soc_full_share_of_known": 0.39828133181384173,
+    "soc_full_share_of_all": 0.38885547603295845
+  },
+  "lost_energy": {
+    "all": {
+      "days": 63,
+      "days_missing_k": 1,
+      "days_k_gt_1": 0,
+      "days_daily_index_loss_gt_clear_sky": 0,
+      "clear_sky": {
+        "days_used": 63,
+        "mean_lost_kwh_per_day": 7.858475710064532,
+        "lost_fraction_of_actual_plus_lost": 0.6005716916287799
+      },
+      "daily_index": {
+        "days_used": 62,
+        "mean_lost_kwh_per_day": 4.095298877238643,
+        "lost_fraction_of_actual_plus_lost": 0.4353872564996088
+      }
+    },
+    "train": {
+      "days": 20,
+      "days_missing_k": 1,
+      "days_k_gt_1": 0,
+      "days_daily_index_loss_gt_clear_sky": 0,
+      "clear_sky": {
+        "days_used": 20,
+        "mean_lost_kwh_per_day": 7.445169544741612,
+        "lost_fraction_of_actual_plus_lost": 0.5876304683670011
+      },
+      "daily_index": {
+        "days_used": 19,
+        "mean_lost_kwh_per_day": 3.929447400890291,
+        "lost_fraction_of_actual_plus_lost": 0.41673837998516616
+      }
+    },
+    "validation": {
+      "days": 20,
+      "days_missing_k": 0,
+      "days_k_gt_1": 0,
+      "days_daily_index_loss_gt_clear_sky": 0,
+      "clear_sky": {
+        "days_used": 20,
+        "mean_lost_kwh_per_day": 3.31244656290517,
+        "lost_fraction_of_actual_plus_lost": 0.3498344239142233
+      },
+      "daily_index": {
+        "days_used": 20,
+        "mean_lost_kwh_per_day": 1.4562471121935971,
+        "lost_fraction_of_actual_plus_lost": 0.19129901683135714
+      }
+    },
+    "test": {
+      "days": 23,
+      "days_missing_k": 0,
+      "days_k_gt_1": 0,
+      "days_daily_index_loss_gt_clear_sky": 0,
+      "clear_sky": {
+        "days_used": 23,
+        "mean_lost_kwh_per_day": 12.170941199179564,
+        "lost_fraction_of_actual_plus_lost": 0.7336005425568384
+      },
+      "daily_index": {
+        "days_used": 23,
+        "mean_lost_kwh_per_day": 6.527134240348194,
+        "lost_fraction_of_actual_plus_lost": 0.5962548954837475
+      }
+    }
+  },
+  "notes": {
+    "daylight": "当地分钟标签的几何太阳高度角 > 5°，缺测不算作不限发。",
+    "clear_sky": "晴空情景上界不是严格物理上界。a 只用离网训练集不限发白天拟合。",
+    "daily_index": "k_day 可使用限发后同日的不限发分钟，是回顾性估计，不能用于预测。",
+    "energy": "部分日期及缺测仅累计实测覆盖分钟，不补齐。占比使用有估计的同一批日期。",
+    "fake": "10:00–14:00（不含 14:00）选日，再模拟当天原本不限发且 GHI ≥ 20 的白天。",
+    "fake_errors": "仅给被截断分钟打分，能量损失取非负功率差。汇总行的能量误差为日均有符号误差，百分比为总误差除以同批日期真实截断总能量。"
+  }
+}
