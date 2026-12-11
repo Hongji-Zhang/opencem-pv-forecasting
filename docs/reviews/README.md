@@ -6,6 +6,7 @@
 |---|---|
 | `codex_review_A_peer_review.md` | 模拟 IEEE 会议审稿：文献检索（含预印本）、打分、问题清单。结论为弱拒稿，置信度 4/5 |
 | `codex_review_B_cleanroom_replication.md` | 背靠背复现：只给论文和原始数据库，不给代码，从零重算关键数字 |
+| `codex_review_C_v2_peer_review.md` | 对论文第 2 版的独立评审（同一审稿表，不许读第 1 版的评审）：AUPEC 临界，ISGT 弱拒稿。指出第 2 版把训练数据写成"全天"的错误，并提出转变分析 |
 | `cleanroom/` | 复现所用的脚本和结果（不含数据）。脚本里的路径是当时的临时目录 |
 
 论文第 2 版根据这两份评审做了修改，修改清单见 PR 描述。评审针对的是第 1 版（commit 280ebe0）。
