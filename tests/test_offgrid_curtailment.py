@@ -1,4 +1,4 @@
-"""核对假装限发的能量计算、当日系数和晴空包络的拟合范围。
+"""核对假装限发的窗口、能量计算、当日系数和晴空包络的拟合范围。
 
 运行：.venv/bin/python -m pytest tests/test_offgrid_curtailment.py -q
 """
@@ -12,6 +12,7 @@ from src.offgrid_curtailment import (
     daily_clear_sky_index,
     fake_curtailment_day,
     fit_clear_sky_envelope,
+    get_train_window_start_minute,
     lost_energy_kwh,
 )
 
@@ -78,7 +79,41 @@ def test_envelope_only_fits_eligible_offgrid_training_rows():
     assert fit_clear_sky_envelope(minutes) == coefficient
 
 
-def test_fake_day_needs_complete_midday_and_uses_only_uncut_minutes_for_k():
+def test_window_start_uses_only_first_full_daylight_minute_of_offgrid_training_days():
+    times = pd.DatetimeIndex([
+        "2026-05-12 08:00",  # 并网训练，不参与 t0。
+        "2026-05-13 11:00",  # 离网训练第一个限发日，从 11:00 开始。
+        "2026-05-14 10:00",  # 白天，但还没达到 SOC 阈值。
+        "2026-05-14 11:20",  # 第二个限发日。
+        "2026-05-14 11:21",
+        "2026-05-14 11:22",
+        "2026-05-14 11:23",
+        "2026-05-15 11:41",  # 第三个限发日。
+        "2026-05-16 12:00",  # 第四个限发日。
+        "2026-05-17 04:00",  # 夜间满电，不算白天限发日。
+        "2026-06-01 13:00",  # 验证集开始。
+        "2026-06-02 13:00",
+        "2026-06-21 13:00",  # 测试集开始。
+        "2026-06-22 13:00",
+    ], tz=TIMEZONE)
+    minutes = pd.DataFrame({
+        "battsoc": [
+            100.0, 95.0, 94.0, 95.0, 96.0, 97.0, 98.0, 95.0, 95.0, 100.0, 95.0, 95.0, 95.0, 95.0,
+        ],
+        "is_day": True,
+    }, index=times)
+    minutes.loc["2026-05-17 04:00", "is_day"] = False
+
+    start_minute = get_train_window_start_minute(minutes)
+    assert start_minute == 11 * 60 + 30.5  # 11:20 和 11:41 的中点是 11:30:30。
+
+    # 把验证集和测试集的限发日全部改成不限发，不应影响 t0。
+    changed = minutes.copy()
+    changed.loc[times[-4:], "battsoc"] = 90.0
+    assert get_train_window_start_minute(changed) == start_minute
+
+
+def test_allday_cap_needs_complete_midday_and_uses_only_uncut_minutes_for_k():
     times = pd.date_range("2026-06-22 09:59", "2026-06-22 14:00", freq="min", tz=TIMEZONE)
     day = pd.DataFrame({
         "pv1power": 900.0,
@@ -94,16 +129,56 @@ def test_fake_day_needs_complete_midday_and_uses_only_uncut_minutes_for_k():
     day.loc[times[0], "ghi_clearsky"] = 19.0
     day.loc[times[-1], "battsoc"] = 95.0
 
-    case, k = fake_curtailment_day(day)
+    case, k = fake_curtailment_day(day, "allday_cap")
 
     pd.testing.assert_index_equal(case.index, times[1:-1])
     assert case["clipped"].sum() == 180
     assert k == 0.75  # 不能偷看被截掉的 900 W，也不能把 200 W 当作真实可发功率。
 
     day.loc[uncut_times[0], "outsumw"] = 299.0
-    _, k = fake_curtailment_day(day)
+    _, k = fake_curtailment_day(day, "allday_cap")
     assert pd.isna(k)  # 只剩下 59 分钟未被截断。
 
-    assert fake_curtailment_day(day.drop(uncut_times[0])) is None
+    assert fake_curtailment_day(day.drop(uncut_times[0]), "allday_cap") is None
     day.loc[uncut_times[0], "outsumw"] = float("nan")
-    assert fake_curtailment_day(day) is None
+    assert fake_curtailment_day(day, "allday_cap") is None
+
+
+@pytest.mark.parametrize("start_minute", [11 * 60 + 17.5, 11 * 60 + 18])
+def test_window_cap_clips_only_inside_window_and_checks_every_window_minute(start_minute):
+    times = pd.date_range("2026-06-22 10:20", "2026-06-22 16:00", freq="min", tz=TIMEZONE)
+    day = pd.DataFrame({
+        "pv1power": 900.0,
+        "outsumw": 200.0,
+        "battsoc": 90.0,
+        "is_day": True,
+        "ghi_clearsky": 100.0,
+        "envelope_w": 400.0,
+    }, index=times)
+    start = pd.Timestamp("2026-06-22 11:18", tz=TIMEZONE)
+    mid = pd.Timestamp("2026-06-22 14:00", tz=TIMEZONE)
+    end = times[-1]
+    in_window = (times >= start) & (times < end)
+    day.loc[~in_window, "pv1power"] = 300.0  # 窗口外即使超过负载也不截断。
+    day.loc[times[0], "outsumw"] = float("nan")  # 窗口外不需要负载就能算 k_day。
+    day.loc[mid, ["pv1power", "outsumw"]] = [300.0, 350.0]
+
+    # t0 为 11:17:30 或 11:18:00 时，首个入窗的分钟标签都为 11:18。
+    case, k = fake_curtailment_day(day, "window_cap", window_start_minute=start_minute)
+
+    pd.testing.assert_index_equal(case.index[case["clipped"]], times[in_window & (times != mid)])
+    assert case.loc[start, "observed_w"] == 200.0
+    assert case.loc[end, "observed_w"] == 300.0
+    assert k == 0.75  # 窗口外 59 分钟加窗口内一分，恰好够算 k_day。
+
+    # 就算这一分钟不需要虚拟截断，它的读数仍必须齐全且真值不限发。
+    assert fake_curtailment_day(day.drop(mid), "window_cap", window_start_minute=start_minute) is None
+    for column, invalid_value in (
+        ("pv1power", float("nan")),
+        ("outsumw", float("nan")),
+        ("battsoc", float("nan")),
+        ("battsoc", 95.0),
+    ):
+        invalid = day.copy()
+        invalid.loc[mid, column] = invalid_value
+        assert fake_curtailment_day(invalid, "window_cap", window_start_minute=start_minute) is None

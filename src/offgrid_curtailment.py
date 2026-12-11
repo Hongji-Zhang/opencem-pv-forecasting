@@ -32,6 +32,8 @@ MIN_GHI = 20
 MIN_FREE_MINUTES = 60
 W_MIN_PER_KWH = 60_000
 METHODS = ("clear_sky", "daily_index")
+FAKE_DESIGNS = ("allday_cap", "window_cap")
+WINDOW_END_MINUTE = 16 * 60
 
 
 def load_minutes() -> pd.DataFrame:
@@ -86,17 +88,45 @@ def usable_sun(minutes: pd.DataFrame) -> pd.Series:
     return minutes["is_day"] & minutes["ghi_clearsky"].ge(MIN_GHI)
 
 
-def fit_clear_sky_envelope(minutes: pd.DataFrame) -> float:
-    """只用离网训练集、SOC < 95% 且 GHI ≥ 20 的白天分钟拟合比例 a。"""
+def offgrid_training_minutes(minutes: pd.DataFrame) -> pd.DataFrame:
+    """两个需要拟合的量共用同一段离网训练数据。"""
     start, end = (pd.Timestamp(date, tz=config.TIMEZONE) for date in SPLIT_RANGES["train"])
     grid_off = pd.Timestamp(config.GRID_OFF_TIME, tz=config.TIMEZONE)
-    train = minutes.loc[(minutes.index >= max(start, grid_off)) & (minutes.index < end)]
+    return minutes.loc[(minutes.index >= max(start, grid_off)) & (minutes.index < end)]
+
+
+def fit_clear_sky_envelope(minutes: pd.DataFrame) -> float:
+    """只用离网训练集、SOC < 95% 且 GHI ≥ 20 的白天分钟拟合比例 a。"""
+    train = offgrid_training_minutes(minutes)
     valid = usable_sun(train) & train["battsoc"].lt(SOC_LIMIT) & train["pv1power"].notna()
     pairs = train.loc[valid]
     a = (pairs["pv1power"] / pairs["ghi_clearsky"]).quantile(0.95)
     if not np.isfinite(a) or a <= 0:
         raise ValueError("离网训练集没有足够的有效数据拟合正值晴空包络")
     return float(a)
+
+
+def minutes_since_midnight(times: pd.DatetimeIndex) -> np.ndarray:
+    """把当地时刻换成距午夜的分钟数。"""
+    return times.hour.to_numpy() * 60 + times.minute.to_numpy()
+
+
+def get_train_window_start_minute(minutes: pd.DataFrame) -> float:
+    """每个离网训练限发日只取首个白天 SOC ≥ 95% 的分钟，再求时刻中位数。"""
+    train = offgrid_training_minutes(minutes)
+    curtailed = train.loc[train["is_day"] & train["battsoc"].ge(SOC_LIMIT)]
+    if curtailed.empty:
+        raise ValueError("离网训练集没有白天限发分钟，无法计算虚拟限发开始时刻")
+    first = curtailed.index.to_series().groupby(curtailed.index.normalize()).min()
+    # 偶数天的中位数可能落在两个分钟标签之间，保留半分钟，不提前截断。
+    return float(np.median(minutes_since_midnight(pd.DatetimeIndex(first))))
+
+
+def format_local_minute(minute: float) -> str:
+    hours, seconds = divmod(round(minute * 60), 3600)
+    minutes, seconds = divmod(seconds, 60)
+    clock = f"{hours:02d}:{minutes:02d}"
+    return f"{clock}:{seconds:02d}" if seconds else clock
 
 
 def daily_clear_sky_index(pv_w: pd.Series, envelope_w: pd.Series) -> float:
@@ -175,21 +205,50 @@ def energy_summary(daily: pd.DataFrame) -> dict:
     return summary
 
 
-def fake_curtailment_day(day: pd.DataFrame) -> tuple[pd.DataFrame, float] | None:
-    """正午连续 240 分钟不限发才选入，模拟时只用原本不限发的有效白天。"""
-    midday = day.between_time("10:00", "14:00", inclusive="left")
-    if len(midday) != 240 or not midday["is_day"].all():
-        return None
-    if midday[["pv1power", "battsoc", "outsumw"]].isna().any().any():
-        return None
-    if not midday["battsoc"].lt(SOC_LIMIT).all():
+def fake_curtailment_day(
+    day: pd.DataFrame, design: str = "allday_cap", *, window_start_minute: float | None = None
+) -> tuple[pd.DataFrame, float] | None:
+    """用连续不限发的窗口筛日，再按设计决定哪些分钟可以截断。"""
+    if design == "allday_cap":
+        start, end = 10 * 60, 14 * 60
+    elif design == "window_cap":
+        if window_start_minute is None or window_start_minute >= WINDOW_END_MINUTE:
+            raise ValueError("window_cap 需要早于 16:00 的虚拟限发开始时刻")
+        start, end = window_start_minute, WINDOW_END_MINUTE
+    else:
+        raise ValueError(f"未知的假装限发设计：{design}")
+    if day.empty:
         return None
 
-    # 10:00–14:00 是入选条件。窗口外也可用于模拟，但不能把实际已限发的读数当真值。
-    valid = usable_sun(day) & day["battsoc"].lt(SOC_LIMIT)
-    case = day.loc[valid, ["pv1power", "outsumw", "envelope_w"]].dropna().copy()
-    case["observed_w"], case["clipped"] = clip_pv(case["pv1power"], case["outsumw"])
-    uncut = case.loc[~case["clipped"]]
+    local_minutes = minutes_since_midnight(day.index)
+    in_window = pd.Series((local_minutes >= start) & (local_minutes < end), index=day.index)
+    window = day.loc[in_window]
+    midnight = day.index[0].normalize()
+    expected = pd.date_range(midnight + pd.Timedelta(minutes=int(np.ceil(start))),
+                             midnight + pd.Timedelta(minutes=end), freq="min", inclusive="left")
+    if not len(expected) or not window.index.equals(expected):
+        return None
+    if window[["pv1power", "battsoc", "outsumw"]].isna().any().any():
+        return None
+    if not window["battsoc"].lt(SOC_LIMIT).all():
+        return None
+    if design == "allday_cap" and not window["is_day"].all():
+        return None
+
+    valid = usable_sun(day) & day["battsoc"].lt(SOC_LIMIT) & day["pv1power"].notna()
+    valid_for_k = valid & day["envelope_w"].gt(0)
+    if design == "allday_cap":
+        # 旧设计要求模拟的每分钟都有负载。10:00–14:00 只用于筛日。
+        cap_active = valid & day["envelope_w"].notna() & day["outsumw"].notna()
+        valid_for_k &= cap_active
+    else:
+        # 窗口外不用负载就知道未截断，上午有光时的不限发读数也能用来估 k。
+        cap_active = in_window
+    case = day.loc[cap_active | valid_for_k, ["pv1power", "outsumw", "envelope_w"]].copy()
+    cap = case["outsumw"].where(cap_active.loc[case.index], np.inf)
+    case["observed_w"], case["clipped"] = clip_pv(case["pv1power"], cap)
+    case["used_for_k"] = valid_for_k.loc[case.index] & ~case["clipped"]
+    uncut = case.loc[case["used_for_k"]]
     k = daily_clear_sky_index(uncut["observed_w"], uncut["envelope_w"])
     case["clear_sky"] = case["envelope_w"]
     case["daily_index"] = k * case["envelope_w"]
@@ -207,7 +266,7 @@ def fake_day_scores(case: pd.DataFrame, method: str, k: float) -> dict:
     return {
         "clipped_minutes": clipped_minutes,
         "scored_minutes": int(scored),
-        "uncut_minutes_for_k": len(case) - clipped_minutes,
+        "uncut_minutes_for_k": int(case["used_for_k"].sum()),
         "k_day": k,
         "mae_w": error.abs().mean(),
         "rmse_w": np.sqrt(error.pow(2).mean()),
@@ -244,41 +303,50 @@ def fake_group_scores(rows: pd.DataFrame) -> dict:
     }
 
 
-def evaluate_fake_curtailment(offgrid: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """输出逐日、离网总体和各时间划分的评分，并保留作图数据。"""
+def evaluate_fake_curtailment(
+    offgrid: pd.DataFrame, window_start_minute: float
+) -> tuple[pd.DataFrame, dict, dict]:
+    """分设计输出逐日和汇总评分，只保留窗口设计的作图数据。"""
     daily_rows = []
     examples = {}
     for date, day in offgrid.groupby(offgrid.index.normalize()):
-        fake = fake_curtailment_day(day)
-        if fake is None:
-            continue
-        case, k = fake
         date_label = date.strftime("%Y-%m-%d")
-        if np.isfinite(k) and case["clipped"].any():
-            examples[date_label] = case
-        for method in METHODS:
-            daily_rows.append({
-                "scope": "day", "split": day["split"].iloc[0], "date": date_label,
-                "method": method, "qualified_days": 1,
-                **fake_day_scores(case, method, k),
-            })
+        for design in FAKE_DESIGNS:
+            fake = fake_curtailment_day(day, design, window_start_minute=window_start_minute)
+            if fake is None:
+                continue
+            case, k = fake
+            if design == "window_cap" and np.isfinite(k) and case["clipped"].any():
+                examples[date_label] = case
+            for method in METHODS:
+                daily_rows.append({
+                    "scope": "day", "design": design, "split": day["split"].iloc[0],
+                    "date": date_label, "method": method, "qualified_days": 1,
+                    **fake_day_scores(case, method, k),
+                })
     columns = [
-        "scope", "split", "date", "method", "qualified_days", "scored_days",
+        "scope", "design", "split", "date", "method", "qualified_days", "scored_days",
         "clipped_minutes", "scored_minutes", "uncut_minutes_for_k", "k_day",
         "mae_w", "rmse_w", "true_clipped_kwh", "estimated_clipped_kwh",
         "energy_error_kwh", "energy_error_pct", "mean_abs_daily_energy_error_kwh",
     ]
     daily = pd.DataFrame(daily_rows, columns=columns)
     daily["scored_days"] = daily["scored_minutes"].gt(0).astype(int)
-    summaries = []
-    for split in ("all", *SPLIT_RANGES):
-        subset = daily if split == "all" else daily.loc[daily["split"].eq(split)]
-        for method in METHODS:
-            summaries.append({
-                "scope": "summary", "split": split, "method": method,
-                **fake_group_scores(subset.loc[subset["method"].eq(method)]),
-            })
-    return pd.concat([pd.DataFrame(summaries), daily], ignore_index=True)[columns], examples
+    summary_rows = []
+    summary_by_design = {}
+    for design in FAKE_DESIGNS:
+        design_rows = daily.loc[daily["design"].eq(design)]
+        summary_by_design[design] = {}
+        for split in ("all", *SPLIT_RANGES):
+            subset = design_rows if split == "all" else design_rows.loc[design_rows["split"].eq(split)]
+            summary_by_design[design][split] = {}
+            for method in METHODS:
+                scores = fake_group_scores(subset.loc[subset["method"].eq(method)])
+                summary_by_design[design][split][method] = scores
+                summary_rows.append({"scope": "summary", "design": design, "split": split,
+                                     "method": method, **scores})
+    table = pd.concat([pd.DataFrame(summary_rows), daily], ignore_index=True)[columns]
+    return table, summary_by_design, examples
 
 
 def save_plot(fig: plt.Figure, filename: str) -> None:
@@ -386,12 +454,12 @@ def plot_example_days(offgrid: pd.DataFrame, daily: pd.DataFrame) -> None:
     save_plot(fig, "example_days.png")
 
 
-def plot_fake_example(examples: dict) -> None:
+def plot_fake_example(examples: dict, window_start_minute: float) -> None:
     fig, ax = plt.subplots(figsize=(11, 4.9), layout="constrained")
     if not examples:
         ax.text(0.5, 0.5, "No eligible day with both estimates", ha="center",
                 transform=ax.transAxes)
-        ax.set_title("Simulated PV curtailment")
+        ax.set_title("Simulated PV curtailment (window_cap)")
     else:
         # 选被截能量最接近中位数的日期，而不是选还原效果最好的日期。
         energy = pd.Series({
@@ -402,14 +470,20 @@ def plot_fake_example(examples: dict) -> None:
         case = examples[date].asfreq("min")
         x = local_hour(case.index)
         clipped = case["clipped"].eq(True)
+        start_hour = window_start_minute / 60
+        end_hour = WINDOW_END_MINUTE / 60
+        window_label = (f"Cap window {format_local_minute(window_start_minute)}–"
+                        f"{format_local_minute(WINDOW_END_MINUTE)}")
+        ax.axvspan(start_hour, end_hour, color="#94509a", alpha=0.08, label=window_label)
         ax.plot(x, case["pv1power"], label="True measured PV", color="#222222", linewidth=1.8)
-        ax.plot(x, case["outsumw"], label="Virtual cap (load)", color="#94509a", linestyle=":")
+        ax.plot(x, case["outsumw"].where((x >= start_hour) & (x < end_hour)),
+                label="Virtual cap (load)", color="#94509a", linestyle=":")
         ax.plot(x, case["observed_w"], label="Capped observation", color="#0072b2")
         ax.plot(x, case["clear_sky"].where(clipped), label="Clear-sky reconstruction",
                 color="#d55e00", linestyle="--", marker=".", markersize=1.5)
         ax.plot(x, case["daily_index"].where(clipped), label="Retrospective reconstruction",
                 color="#009e73", marker=".", markersize=1.5)
-        ax.set_title(f"Simulated PV curtailment · {date} · original SOC < 95%")
+        ax.set_title(f"Simulated PV curtailment (window_cap) · {date} · original SOC < 95%")
         ax.legend(loc="upper left", fontsize=8)
     ax.set(xlabel="Local time (h, Asia/Shanghai)", ylabel="Power (W)", ylim=(0, None))
     ax.grid(axis="y", alpha=0.25)
@@ -422,10 +496,12 @@ def main() -> None:
     stats = summarize_curtailment(minutes)
     offgrid = minutes.loc[minutes["regime"].eq("offgrid") & minutes["split"].notna()].copy()
     a = fit_clear_sky_envelope(offgrid)
+    window_start_minute = get_train_window_start_minute(offgrid)
+    t0_local = format_local_minute(window_start_minute)
     offgrid["envelope_w"] = a * offgrid["ghi_clearsky"]
     daily = daily_lost_energy(offgrid)
     energy = energy_summary(daily)
-    fake, fake_examples = evaluate_fake_curtailment(offgrid)
+    fake, fake_scores, fake_examples = evaluate_fake_curtailment(offgrid, window_start_minute)
 
     clock_check = offgrid.between_time("08:00", "17:00", inclusive="left")
     clock_counts = curtailment_counts(clock_check)
@@ -441,12 +517,24 @@ def main() -> None:
             "soc_full_share_of_all": clock_counts["soc_full_curtailed_minutes"] / len(clock_check),
         },
         "lost_energy": energy,
+        "fake_curtailment": {
+            "allday_cap": {"by_split": fake_scores["allday_cap"]},
+            "window_cap": {
+                "t0_local": t0_local,
+                "end_local": format_local_minute(WINDOW_END_MINUTE),
+                "timezone": config.TIMEZONE,
+                "by_split": fake_scores["window_cap"],
+            },
+        },
         "notes": {
             "daylight": "当地分钟标签的几何太阳高度角 > 5°，缺测不算作不限发。",
             "clear_sky": "晴空情景上界不是严格物理上界。a 只用离网训练集不限发白天拟合。",
             "daily_index": "k_day 可使用限发后同日的不限发分钟，是回顾性估计，不能用于预测。",
             "energy": "部分日期及缺测仅累计实测覆盖分钟，不补齐。占比使用有估计的同一批日期。",
-            "fake": "10:00–14:00（不含 14:00）选日，再模拟当天原本不限发且 GHI ≥ 20 的白天。",
+            "allday_cap": "10:00–14:00（不含 14:00）选日，再模拟当天原本不限发且 GHI ≥ 20 的有效白天。",
+            "window_cap": "t0 是各离网训练限发日首个白天 SOC ≥ 95% 的当地时刻中位数。"
+                          "仅在 [t0, 16:00) 负载封顶，窗口内实测必须完整且 SOC < 95%。"
+                          "用全天未截断、SOC < 95%、GHI ≥ 20 的有效白天光伏估 k_day。",
             "fake_errors": "仅给被截断分钟打分，能量损失取非负功率差。汇总行的能量误差为"
                            "日均有符号误差，百分比为总误差除以同批日期真实截断总能量。",
         },
@@ -460,11 +548,12 @@ def main() -> None:
     plot_monthly_share(stats)
     plot_daily_energy(daily)
     plot_example_days(offgrid, daily)
-    plot_fake_example(fake_examples)
+    plot_fake_example(fake_examples, window_start_minute)
 
     print(f"离网白天限发占比：soc_full {offgrid_counts['soc_full_share']:.2%}，"
           f"soc_full_flat {offgrid_counts['soc_full_flat_share']:.2%}。")
     print(f"晴空包络 a = {a:.9f} W/(W/m²)，只用离网训练集拟合。")
+    print(f"虚拟限发开始时刻 t0 = {t0_local}（{config.TIMEZONE}，只用离网训练集计算）。")
     for method in METHODS:
         estimate = energy["all"][method]
         print(f"{method}：日均损失 {estimate['mean_lost_kwh_per_day']:.2f} kWh，"
@@ -474,7 +563,7 @@ def main() -> None:
           f"k_day > 1：{energy['all']['days_k_gt_1']} 天。"
           "当日指数是事后回顾性估计，不能用于预测。")
     results = fake.loc[fake["scope"].eq("summary"),
-                       ["split", "method", "qualified_days", "scored_days", "mae_w",
+                       ["design", "split", "method", "qualified_days", "scored_days", "mae_w",
                         "energy_error_kwh", "energy_error_pct"]]
     print("假装限发验证（能量误差为日均值，百分比按截断总能量计算）：")
     print(results.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
