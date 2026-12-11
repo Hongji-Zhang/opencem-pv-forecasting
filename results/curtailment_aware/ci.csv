@@ -1,0 +1,145 @@
+split,horizon,subset,comparison,statistic,unit,estimate,ci_low,ci_high,n_samples,n_days
+validation,1,day,structured - lightgbm,mae_difference,W,-1.511432797,-4.466078768,1.036197132,2381,19
+validation,1,day,structured,mae,W,108.727926633,82.893941899,138.994898793,2381,19
+validation,1,day,structured_v1 - lightgbm,mae_difference,W,-0.136906728,-3.486750790,2.906020994,2381,19
+validation,1,day,structured_v1,mae,W,110.102452701,84.676563199,139.967156468,2381,19
+validation,1,day,structured vs persistence,mae_skill,fraction,0.025193946,-0.006529910,0.051494466,2381,19
+validation,1,day,structured_v1 vs persistence,mae_skill,fraction,0.012870559,-0.021291408,0.040508128,2381,19
+validation,1,day,lightgbm vs persistence,mae_skill,fraction,0.011643114,-0.044032622,0.054741118,2381,19
+validation,1,day_curtailed,structured - lightgbm,mae_difference,W,-0.657608221,-3.556601456,1.954095661,479,7
+validation,1,day_curtailed,structured_v1 - lightgbm,mae_difference,W,6.425505856,-0.616198202,14.000428412,479,7
+validation,1,day_free,structured - lightgbm,mae_difference,W,-1.726460122,-5.753337583,1.346289572,1902,19
+validation,1,day_free,structured_v1 - lightgbm,mae_difference,W,-1.789585818,-5.862950859,1.288732760,1902,19
+validation,1,day_free,a_hat - lightgbm,mae_difference,W,-1.295475625,-5.309081683,1.807547051,1902,19
+validation,1,day_free,a_hat_v1 - lightgbm,mae_difference,W,-1.295475625,-5.309081683,1.807547051,1902,19
+validation,1,day_transition,structured - lightgbm,mae_difference,W,-93.484700133,-182.793286916,3.336160483,10,7
+validation,1,day_transition,structured_v1 - lightgbm,mae_difference,W,-144.090793153,-265.330025830,-11.823250904,10,7
+validation,3,day,structured - lightgbm,mae_difference,W,4.238720437,-0.631149230,8.772190704,2373,19
+validation,3,day,structured,mae,W,173.755331323,135.651534070,217.518666195,2373,19
+validation,3,day,structured_v1 - lightgbm,mae_difference,W,5.371169637,0.639055857,9.744324532,2373,19
+validation,3,day,structured_v1,mae,W,174.887780523,137.392552980,219.020516018,2373,19
+validation,3,day,structured vs persistence,mae_skill,fraction,0.083023332,0.030300739,0.136545848,2373,19
+validation,3,day,structured_v1 vs persistence,mae_skill,fraction,0.077046943,0.025068043,0.129514072,2373,19
+validation,3,day,lightgbm vs persistence,mae_skill,fraction,0.105392762,0.065329938,0.143890154,2373,19
+validation,3,day_curtailed,structured - lightgbm,mae_difference,W,-7.959728882,-13.282606835,-2.393376462,479,7
+validation,3,day_curtailed,structured_v1 - lightgbm,mae_difference,W,-2.484489104,-10.496738676,5.148957681,479,7
+validation,3,day_free,structured - lightgbm,mae_difference,W,7.323755930,1.681762444,12.614199431,1894,19
+validation,3,day_free,structured_v1 - lightgbm,mae_difference,W,7.357896425,1.740204333,12.650682196,1894,19
+validation,3,day_free,a_hat - lightgbm,mae_difference,W,8.309296697,2.750319445,13.195030043,1894,19
+validation,3,day_free,a_hat_v1 - lightgbm,mae_difference,W,8.309296697,2.750319445,13.195030043,1894,19
+validation,3,day_transition,structured - lightgbm,mae_difference,W,-149.066167542,-223.470230901,-79.128086704,28,7
+validation,3,day_transition,structured_v1 - lightgbm,mae_difference,W,-158.658576822,-235.043386336,-87.278200080,28,7
+validation,6,day,structured - lightgbm,mae_difference,W,4.920480095,0.039843451,8.970793128,2361,19
+validation,6,day,structured,mae,W,212.767958688,170.453728538,264.642955506,2361,19
+validation,6,day,structured_v1 - lightgbm,mae_difference,W,6.091832655,0.910719602,10.185673893,2361,19
+validation,6,day,structured_v1,mae,W,213.939311248,172.186997650,265.693805710,2361,19
+validation,6,day,structured vs persistence,mae_skill,fraction,0.144280095,0.077730184,0.208153739,2361,19
+validation,6,day,structured_v1 vs persistence,mae_skill,fraction,0.139569096,0.073562266,0.201275414,2361,19
+validation,6,day,lightgbm vs persistence,mae_skill,fraction,0.164069507,0.095338598,0.231767587,2361,19
+validation,6,day_curtailed,structured - lightgbm,mae_difference,W,3.786742894,-5.520910430,11.168996076,479,7
+validation,6,day_curtailed,structured_v1 - lightgbm,mae_difference,W,9.193252335,-0.870011347,16.698416970,479,7
+validation,6,day_free,structured - lightgbm,mae_difference,W,5.209034887,-1.335623228,10.375383589,1882,19
+validation,6,day_free,structured_v1 - lightgbm,mae_difference,W,5.302470261,-1.208780171,10.440069205,1882,19
+validation,6,day_free,a_hat - lightgbm,mae_difference,W,7.034891716,1.985292423,11.732030169,1882,19
+validation,6,day_free,a_hat_v1 - lightgbm,mae_difference,W,7.034891716,1.985292423,11.732030169,1882,19
+validation,6,day_transition,structured - lightgbm,mae_difference,W,-13.416148138,-64.109065385,49.250333217,53,7
+validation,6,day_transition,structured_v1 - lightgbm,mae_difference,W,-12.606242430,-60.476358346,40.265812854,53,7
+validation,12,day,structured - lightgbm,mae_difference,W,-0.755526476,-19.374150038,16.583842449,2337,19
+validation,12,day,structured,mae,W,257.982863412,212.914417908,309.873167015,2337,19
+validation,12,day,structured_v1 - lightgbm,mae_difference,W,0.004022597,-18.357128385,17.049973701,2337,19
+validation,12,day,structured_v1,mae,W,258.742412485,214.746346194,310.276985968,2337,19
+validation,12,day,structured vs persistence,mae_skill,fraction,0.244881582,0.142423579,0.324383292,2337,19
+validation,12,day,structured_v1 vs persistence,mae_skill,fraction,0.242658374,0.140197868,0.320594989,2337,19
+validation,12,day,lightgbm vs persistence,mae_skill,fraction,0.242670148,0.167643344,0.308477669,2337,19
+validation,12,day_curtailed,structured - lightgbm,mae_difference,W,-1.970396851,-11.600521496,4.873502910,479,7
+validation,12,day_curtailed,structured_v1 - lightgbm,mae_difference,W,1.501630265,-7.472547688,8.238443003,479,7
+validation,12,day_free,structured - lightgbm,mae_difference,W,-0.442327925,-24.811196858,20.849362698,1858,19
+validation,12,day_free,structured_v1 - lightgbm,mae_difference,W,-0.382066786,-24.609436403,20.836403635,1858,19
+validation,12,day_free,a_hat - lightgbm,mae_difference,W,1.207381765,-25.524820575,22.992231882,1858,19
+validation,12,day_free,a_hat_v1 - lightgbm,mae_difference,W,1.207381765,-25.524820575,22.992231882,1858,19
+validation,12,day_transition,structured - lightgbm,mae_difference,W,-21.323820696,-68.970967303,14.036575390,101,7
+validation,12,day_transition,structured_v1 - lightgbm,mae_difference,W,-24.559246315,-72.099029906,9.999591571,101,7
+test,1,day,structured - lightgbm,mae_difference,W,-1.336213719,-3.158187992,0.357319012,3321,23
+test,1,day,structured,mae,W,71.323351255,60.566947019,83.217509510,3321,23
+test,1,day,structured_v1 - lightgbm,mae_difference,W,7.757483590,4.836814815,10.769215598,3321,23
+test,1,day,structured_v1,mae,W,80.417048563,68.614828186,92.738512470,3321,23
+test,1,day,structured vs persistence,mae_skill,fraction,0.056996038,0.027370778,0.083427317,3321,23
+test,1,day,structured_v1 vs persistence,mae_skill,fraction,-0.063236571,-0.099169047,-0.029957227,3321,23
+test,1,day,lightgbm vs persistence,mae_skill,fraction,0.039329246,0.009393458,0.068435947,3321,23
+test,1,day_curtailed,structured - lightgbm,mae_difference,W,-1.324740303,-2.879483888,0.158830715,1736,21
+test,1,day_curtailed,structured_v1 - lightgbm,mae_difference,W,15.883297614,11.275670776,20.221532910,1736,21
+test,1,day_curtailed,structured vs persistence,mae_skill,fraction,0.284917126,0.220286783,0.343814038,1736,21
+test,1,day_curtailed,structured_v1 vs persistence,mae_skill,fraction,-0.410624103,-0.617083481,-0.209806055,1736,21
+test,1,day_curtailed,lightgbm vs persistence,mae_skill,fraction,0.231371713,0.180957812,0.279043645,1736,21
+test,1,day_free,structured - lightgbm,mae_difference,W,-1.348780185,-5.048296147,1.742277287,1585,23
+test,1,day_free,structured_v1 - lightgbm,mae_difference,W,-1.142461613,-4.994244393,2.004753980,1585,23
+test,1,day_free,a_hat - lightgbm,mae_difference,W,-1.157408008,-4.231594177,1.476055195,1585,23
+test,1,day_free,a_hat_v1 - lightgbm,mae_difference,W,-1.157408008,-4.231594177,1.476055195,1585,23
+test,1,day_free,structured vs persistence,mae_skill,fraction,0.009985425,-0.018589060,0.033616243,1585,23
+test,1,day_free,structured_v1 vs persistence,mae_skill,fraction,0.008414987,-0.020382715,0.032426205,1585,23
+test,1,day_free,lightgbm vs persistence,mae_skill,fraction,-0.000281105,-0.035304216,0.029961035,1585,23
+test,1,day_transition,structured - lightgbm,mae_difference,W,-141.439631236,-245.408856325,-59.872386540,23,21
+test,1,day_transition,structured_v1 - lightgbm,mae_difference,W,-221.966247508,-360.429681626,-114.776339502,23,21
+test,3,day,structured - lightgbm,mae_difference,W,4.655041686,2.200207055,7.287093169,3322,23
+test,3,day,structured,mae,W,119.745933680,104.397718068,138.629732024,3322,23
+test,3,day,structured_v1 - lightgbm,mae_difference,W,11.453617776,7.941677525,14.822584882,3322,23
+test,3,day,structured_v1,mae,W,126.544509770,111.114461981,145.116402432,3322,23
+test,3,day,structured vs persistence,mae_skill,fraction,0.126577894,0.077408196,0.170088137,3322,23
+test,3,day,structured_v1 vs persistence,mae_skill,fraction,0.076989349,0.025852297,0.120713738,3322,23
+test,3,day,lightgbm vs persistence,mae_skill,fraction,0.160531584,0.116483971,0.202287958,3322,23
+test,3,day_curtailed,structured - lightgbm,mae_difference,W,2.590014233,-1.346677895,6.211647274,1737,21
+test,3,day_curtailed,structured_v1 - lightgbm,mae_difference,W,15.160388851,8.860753265,20.868098119,1737,21
+test,3,day_curtailed,structured vs persistence,mae_skill,fraction,0.426997601,0.366749493,0.490549746,1737,21
+test,3,day_curtailed,structured_v1 vs persistence,mae_skill,fraction,0.216871366,0.105446210,0.329985375,1737,21
+test,3,day_curtailed,lightgbm vs persistence,mae_skill,fraction,0.470292249,0.408048162,0.529791955,1737,21
+test,3,day_free,structured - lightgbm,mae_difference,W,6.918103317,2.758900851,10.712588167,1585,23
+test,3,day_free,structured_v1 - lightgbm,mae_difference,W,7.391370862,3.174923213,11.303761819,1585,23
+test,3,day_free,a_hat - lightgbm,mae_difference,W,4.728411894,0.041707298,9.011232803,1585,23
+test,3,day_free,a_hat_v1 - lightgbm,mae_difference,W,4.728411894,0.041707298,9.011232803,1585,23
+test,3,day_free,structured vs persistence,mae_skill,fraction,0.037774346,-0.023165346,0.089400535,1585,23
+test,3,day_free,structured_v1 vs persistence,mae_skill,fraction,0.035640466,-0.025651031,0.088452196,1585,23
+test,3,day_free,lightgbm vs persistence,mae_skill,fraction,0.068966865,0.016446157,0.117546321,1585,23
+test,3,day_transition,structured - lightgbm,mae_difference,W,29.018842934,-70.384389728,115.002753027,68,21
+test,3,day_transition,structured_v1 - lightgbm,mae_difference,W,0.479452976,-100.259001654,86.775897010,68,21
+test,6,day,structured - lightgbm,mae_difference,W,7.116316894,3.047358400,11.165540244,3325,23
+test,6,day,structured,mae,W,149.570046062,131.921323761,168.570732759,3325,23
+test,6,day,structured_v1 - lightgbm,mae_difference,W,13.555888973,8.673328123,18.049385139,3325,23
+test,6,day,structured_v1,mae,W,156.009618141,139.439477395,174.825906164,3325,23
+test,6,day,structured vs persistence,mae_skill,fraction,0.230728038,0.162950483,0.286016047,3325,23
+test,6,day,structured_v1 vs persistence,mae_skill,fraction,0.197607889,0.132943929,0.253413513,3325,23
+test,6,day,lightgbm vs persistence,mae_skill,fraction,0.267328837,0.210100668,0.315158634,3325,23
+test,6,day_curtailed,structured - lightgbm,mae_difference,W,9.880077874,6.596090200,13.447751965,1740,21
+test,6,day_curtailed,structured_v1 - lightgbm,mae_difference,W,21.843115728,16.709509950,26.824348974,1740,21
+test,6,day_curtailed,structured vs persistence,mae_skill,fraction,0.559364004,0.485982624,0.631169005,1740,21
+test,6,day_curtailed,structured_v1 vs persistence,mae_skill,fraction,0.444709776,0.359307606,0.534831550,1740,21
+test,6,day_curtailed,lightgbm vs persistence,mae_skill,fraction,0.654055061,0.588826378,0.710726414,1740,21
+test,6,day_free,structured - lightgbm,mae_difference,W,4.082282757,-5.541223013,13.081365423,1585,23
+test,6,day_free,structured_v1 - lightgbm,mae_difference,W,4.458239412,-5.141425450,13.514893503,1585,23
+test,6,day_free,a_hat - lightgbm,mae_difference,W,0.359514844,-10.069633649,9.428091051,1585,23
+test,6,day_free,a_hat_v1 - lightgbm,mae_difference,W,0.359514844,-10.069633649,9.428091051,1585,23
+test,6,day_free,structured vs persistence,mae_skill,fraction,0.102398064,0.025233417,0.165331757,1585,23
+test,6,day_free,structured_v1 vs persistence,mae_skill,fraction,0.101116384,0.023531576,0.164591002,1585,23
+test,6,day_free,lightgbm vs persistence,mae_skill,fraction,0.116315035,0.048743498,0.172546772,1585,23
+test,6,day_transition,structured - lightgbm,mae_difference,W,120.511511512,72.120205827,176.207355728,134,21
+test,6,day_transition,structured_v1 - lightgbm,mae_difference,W,98.403595330,50.787469180,153.776960364,134,21
+test,12,day,structured - lightgbm,mae_difference,W,0.108180217,-8.378374084,9.195689681,3331,23
+test,12,day,structured,mae,W,176.636954407,152.597772228,202.717678300,3331,23
+test,12,day,structured_v1 - lightgbm,mae_difference,W,2.418370901,-5.728604664,10.977289742,3331,23
+test,12,day,structured_v1,mae,W,178.947145091,155.943282222,203.906382122,3331,23
+test,12,day,structured vs persistence,mae_skill,fraction,0.371068696,0.282939087,0.442501133,3331,23
+test,12,day,structured_v1 vs persistence,mae_skill,fraction,0.362843060,0.279146968,0.432287510,3331,23
+test,12,day,lightgbm vs persistence,mae_skill,fraction,0.371453881,0.307810973,0.429213256,3331,23
+test,12,day_curtailed,structured - lightgbm,mae_difference,W,16.425651801,11.234685305,22.359209584,1746,21
+test,12,day_curtailed,structured_v1 - lightgbm,mae_difference,W,19.911393151,13.398600512,26.643279838,1746,21
+test,12,day_curtailed,structured vs persistence,mae_skill,fraction,0.720435995,0.660005312,0.767262480,1746,21
+test,12,day_curtailed,structured_v1 vs persistence,mae_skill,fraction,0.702409103,0.638122948,0.754478526,1746,21
+test,12,day_curtailed,lightgbm vs persistence,mae_skill,fraction,0.805383047,0.768970577,0.832163682,1746,21
+test,12,day_free,structured - lightgbm,mae_difference,W,-17.866775862,-41.203628464,0.944011125,1585,23
+test,12,day_free,structured_v1 - lightgbm,mae_difference,W,-16.851545092,-40.046376210,1.834745269,1585,23
+test,12,day_free,a_hat - lightgbm,mae_difference,W,-26.083919963,-51.592118501,-4.772420342,1585,23
+test,12,day_free,a_hat_v1 - lightgbm,mae_difference,W,-26.083919963,-51.592118501,-4.772420342,1585,23
+test,12,day_free,structured vs persistence,mae_skill,fraction,0.173796017,0.073279782,0.260474653,1585,23
+test,12,day_free,structured_v1 vs persistence,mae_skill,fraction,0.171104729,0.070788263,0.257160416,1585,23
+test,12,day_free,lightgbm vs persistence,mae_skill,fraction,0.126432755,0.061582303,0.183138956,1585,23
+test,12,day_transition,structured - lightgbm,mae_difference,W,78.443657171,43.940314164,117.880134375,266,21
+test,12,day_transition,structured_v1 - lightgbm,mae_difference,W,47.598825674,12.902074676,88.604593601,266,21
