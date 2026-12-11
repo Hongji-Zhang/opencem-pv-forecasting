@@ -1,0 +1,17 @@
+{
+  "split": "test",
+  "scenario": "daily_index",
+  "lambda": 1.0,
+  "rule": "Both paired 95% CI lower bounds must be strictly greater than 0 kWh/day.",
+  "comparisons": {
+    "structured - reactive": {
+      "ci_low_kwh_per_day": -3.1673203980527544,
+      "passed": false
+    },
+    "structured - clearsky": {
+      "ci_low_kwh_per_day": -4.652815667891261,
+      "passed": false
+    }
+  },
+  "passed": false
+}

@@ -1,0 +1,4 @@
+split,lambda,comparison,estimate_kwh_per_day,ci_low_kwh_per_day,ci_high_kwh_per_day,n_days,bootstrap_repeats,bootstrap_seed
+test,1.000000000,structured - reactive,-2.283927359,-3.167320398,-1.318604377,23,2000,0
+test,1.000000000,structured - clearsky,-3.428508309,-4.652815668,-2.080706986,23,2000,0
+test,1.000000000,reactive - none,2.393967039,1.404180405,3.311928292,23,2000,0
