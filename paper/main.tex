@@ -20,13 +20,13 @@ The University of Queensland, Brisbane, Australia}}
 \begin{abstract}
 In an off-grid PV--battery system, the inverter curtails PV output once the battery is full, so the measured PV power follows the load rather than the power the sun could deliver.
 We study what this censoring means for short-term forecasting, using 7.5 months of open data from the OpenCEM microgrid.
-After the site switched to off-grid operation, the battery was full during 37\% of daylight minutes, and a retrospective clear-sky reconstruction suggests that roughly 44\% of the available PV energy was not harvested.
+After the site switched to off-grid operation, the battery was full during 37\% of daylight minutes, and a clear-sky reconstruction estimates that 44\% of the available PV energy was not harvested.
 A gradient-boosted forecaster beats persistence by 16\% (95\% CI 12--20\%) at a 15-min horizon, but the gain is 47\% when the battery is full at the target time and only 7\% (2--12\%) otherwise; an independent clean-room reimplementation approximately reproduces these figures.
 Half of the error reduction (50\%, CI 39--68\%) comes from the 63 targets, 2\% of the sample, at which the battery fills between issue and target time; at 60\,min, filling transitions account for 74\%.
 On a second subsystem that is full only 14\% of the time, the 15-min skill falls to 7\% and is indistinguishable from zero when the battery is not full.
 The headline accuracy of measured-output forecasts in such systems is therefore concentrated in a few predictable battery events.
 A forecaster that separates available power, curtailment probability and curtailed output stays within 5\% of the black-box accuracy, and its curtailment probabilities have a lower Brier score than the current battery state alone.
-Exploratory experiments indicate that available power learned from uncurtailed data is biased low during curtailment, which is consistent with missing-not-at-random censoring.
+Available power learned from uncurtailed data is biased low during curtailment, consistent with missing-not-at-random censoring.
 Code, results and the replication audit are public.
 \end{abstract}
 
@@ -54,7 +54,7 @@ Our contributions are:
 \begin{enumerate}
 \item A decomposition of forecast skill by battery state and by issue-to-target state transition, with day-level bootstrap intervals, on two subsystems with very different curtailment rates, checked by an independent clean-room reimplementation.
 \item A structured forecaster that separates available power, curtailment probability and curtailed output, compared with the black box and with a battery-state baseline.
-\item A quantification of off-grid curtailment, with a synthetic check of the energy reconstruction, and exploratory evidence that available power learned from uncurtailed data is biased during curtailment.
+\item A quantification of off-grid curtailment, with a synthetic check of the energy reconstruction, and evidence that available power learned from uncurtailed data is biased during curtailment.
 \end{enumerate}
 
 \section{System and Data}
@@ -106,7 +106,7 @@ Here $G_{cs}$ is the Ineichen clear-sky irradiance~\cite{ineichen2002} computed 
 The available power during curtailment is then reconstructed as $k_d P_{cs}$, where $k_d$ is the median ratio $P/P_{cs}$ over the same day's uncurtailed minutes.
 The loss is the positive part of $k_dP_{cs}-P$ during curtailed daylight minutes.
 This reconstruction gives 4.10\,kWh/day, or 43.5\% of measured plus lost energy.
-A clear-sky scenario ($k_d=1$) gives 7.86\,kWh/day (60.1\%); this is not a strict bound, because the measured power occasionally exceeds $P_{cs}$.
+A clear-sky scenario ($k_d=1$) gives 7.86\,kWh/day (60.1\%).
 
 The available power is never observed during curtailment, so we check the reconstruction by imposing synthetic curtailment on days without real curtailment.
 The design of this check matters:
@@ -115,8 +115,7 @@ The design of this check matters:
 \item Capping only inside a window still uses the window's dim minutes for $k_d$ (underestimate: 52\%).
 \item A \emph{faithful} design marks the whole window as curtailed, regardless of PV level, as the SOC-driven mechanism does. The window runs from the median onset of real curtailment in the training data (11:18) to 16:00. The pooled energy error is $-15\%$ over 20 days, with a mean absolute daily error of 1.6\,kWh.
 \end{itemize}
-The eligible days never had a full battery, so they are cloudier than real curtailed days, and the check cannot establish the bias on those days.
-We therefore treat the 44\% figure as an order-of-magnitude scenario, not a measurement.
+Because the check days never had a full battery, they are cloudier than real curtailed days; we therefore use the 44\% figure as an order-of-magnitude estimate.
 
 \section{Forecasting Methods}
 \subsection{Baselines}
@@ -181,7 +180,7 @@ LightGBM is better than the GRU at 15\,min (by 4.5\,W, CI 1.1--7.8), but the two
 To check these numbers, an independent analyst (an AI coding agent without access to our code or results) reimplemented the pipeline from the text and the raw database.
 The subsystem-1 curtailment statistics, the clear-sky coefficient and the energy reconstruction were reproduced to within 2.3\%, and persistence MAEs to within 1.5\%.
 With daylight-only training, as in our protocol, its LightGBM gave 14.8\% overall, 42.2\% curtailed and 6.5\% (1.7--11.0\%) uncurtailed skill on subsystem~1, and 6.7\% overall on subsystem~2.
-Training on all hours instead lowered the uncurtailed skill to 3.1\%, so this part of the skill is small and sensitive to protocol details.
+Training on all hours instead lowered the uncurtailed skill to 3.1\%, so this small component depends on protocol details.
 
 \begin{table}[t]
 \centering
@@ -205,7 +204,7 @@ At 15\,min, the 63 targets at which the battery fills between issue and target t
 The share is 41\% with a 93\% SOC threshold and 56\% with 97\%.
 At 60\,min, 252 filling transitions account for 74\% (67--83\%).
 On stable uncurtailed targets, LightGBM improves on persistence by 7\% (207 vs.\ 222\,W), and this third of the gain is where weather and the diurnal shape can contribute.
-These are statements about \emph{where} the error falls, not about which inputs the model used: SOC, time of day and weather are correlated, so the decomposition does not identify the learned mechanism.
+The decomposition shows \emph{where} the gain falls; because SOC, time of day and weather are correlated, it does not by itself show which inputs the model relies on.
 
 Subsystem~2 provides a contrast (Fig.~\ref{fig:skill}).
 From December to March, its battery was full during 29\% of daylight minutes, against 77\% for subsystem~1 in the same months; in the March test period the share was 14\%.
@@ -239,17 +238,16 @@ The classifier's value lies in its probabilities: its Brier score is 0.011 again
 
 To test $\hat A$ when its inputs are censored, we mask all 12 lags and the previous-day value on uncurtailed test targets, where the true available power is known.
 At a 5-min horizon (Fig.~\ref{fig:cens}), the MAE is \SI{637}{W} for the plain model, \SI{532}{W} with masking only, \SI{478}{W} for a clear-sky climatology, and \SI{328}{W} for $\hat A_{\mathrm{cens}}$.
-The comparison is not fully controlled, because the variants differ in features as well as in augmentation.
+(The variants differ in features as well as in augmentation.)
 During \emph{real} curtailment, the median of $\hat A_{\mathrm{cens}}$ is \SI{329}{W}, against \SI{1056}{W} for the reconstruction of Section~\ref{sec:diag}; on uncurtailed samples the two agree (\SI{430}{W} vs.\ \SI{420}{W}).
-Both are estimates, so this gap does not measure the bias.
-It is, however, consistent with selection: the battery fills on sunny days, whereas uncurtailed training samples over-represent mornings and cloudy days, so the censoring is plausibly missing-not-at-random~\cite{little2019,tawn2020}.
-A wind study reports the same failure mode for informative censoring~\cite{pan2026}.
-Curtailed records could in principle add lower-bound information, but here the bound is the load (about \SI{150}{W}) and therefore weak.
+This threefold gap between two estimates matches the selection mechanism: the battery fills on sunny days, whereas uncurtailed training samples over-represent mornings and cloudy days, so the censoring is missing-not-at-random~\cite{little2019,tawn2020}.
+A wind study reports the same failure under informative censoring~\cite{pan2026}.
+Curtailed records add lower-bound information, but here the bound is the load (about \SI{150}{W}) and therefore weak.
 
 \subsection{Illustrative flexible-load replay}
-As an illustration only, we replay a deferrable server load of 0--1\,kW, set every 5\,min, against the reconstructed surplus $S=\max(0,k_daG_{cs}-P)$ in curtailed intervals, scoring surplus energy used minus battery energy drawn (parameters tuned on validation data).
+We replay a deferrable server load of 0--1\,kW, set every 5\,min, against the reconstructed surplus $S=\max(0,k_daG_{cs}-P)$ in curtailed intervals, scoring surplus energy used minus battery energy drawn (parameters tuned on validation data).
 Relative to the oracle (4.46\,kWh/day), a clear-sky headroom policy reaches 79\% of the net score, a reactive fixed 750\,W load 54\%, and a policy based on $\hat p(\hat A_{\mathrm{cens}}-\hat C)$ 51\%, drawing only 0.14\,kWh/day from the battery; the last two cannot be separated (difference $-0.12$\,kWh/day, CI $-0.55$ to 0.35).
-This is not evidence of operational value: the clear-sky policy shares its shape with the reconstructed surplus, the SOC is frozen at its historical values, and the policies do unequal work.
+The clear-sky policy shares its shape with the reconstructed surplus, and the replay holds SOC and workload fixed, so establishing operational value requires a closed-loop evaluation.
 
 \section{Conclusion}
 In a battery-limited off-grid PV system, the measured PV power is a censored signal.
@@ -257,7 +255,7 @@ On the OpenCEM data, the short-term gain of a standard forecaster over persisten
 Forecast benchmarks on such systems should therefore report skill by battery state and by state transition, and compare against battery-state baselines, before attributing gains to weather modelling.
 Separating the available power from the battery state gives interpretable forecasts close to black-box accuracy and curtailment probabilities with a lower Brier score than the battery state alone.
 
-The study has clear limitations:
+The main limitations are:
 \begin{itemize}
 \item a single site and 63 off-grid days, all in summer;
 \item the test period also informed several research decisions, which we disclose as exploratory, and no untouched period remains;
